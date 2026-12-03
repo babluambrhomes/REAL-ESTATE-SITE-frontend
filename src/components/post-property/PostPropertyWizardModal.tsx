@@ -76,6 +76,7 @@ export const PostPropertyWizardModal: React.FC<WizardProps> = ({
 }) => {
   const [mounted, setMounted] = useState(false);
   const [step, setStep] = useState(1);
+  const [isPublishing, setIsPublishing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [createdListingId, setCreatedListingId] = useState("");
 
@@ -141,7 +142,21 @@ export const PostPropertyWizardModal: React.FC<WizardProps> = ({
     );
   };
 
+  const handleContinue = () => {
+    if (step === 1 && !locality.trim()) {
+      toast.error("Please enter property locality / sector");
+      return;
+    }
+    if (step === 3 && (!price || Number(price) <= 0)) {
+      toast.error("Please enter a valid price or rent amount");
+      return;
+    }
+    setStep((prev) => Math.min(4, prev + 1));
+  };
+
   const handlePublish = async () => {
+    if (isPublishing) return;
+
     if (!locality.trim()) {
       toast.error("Please enter property locality / sector");
       setStep(1);
@@ -189,72 +204,76 @@ export const PostPropertyWizardModal: React.FC<WizardProps> = ({
     if (possession.toLowerCase().includes("under")) availEnum = "UNDER_CONSTRUCTION";
     else if (possession.toLowerCase().includes("launch")) availEnum = "NEW_LAUNCH";
 
-    let createdId = `prop-${Date.now()}`;
-
-    // Attempt live API publish if user is logged in
-    try {
-      const payload = {
-        title,
-        description: `Premium ${bhk} ${propertyType} situated in ${society || locality}, ${city}. Features ${selectedAmenities.slice(0, 4).join(", ")}.`,
-        transactionType: intent === "rent" ? "RENT" : "SALE",
-        propertyType: propTypeEnum,
-        propertyStatus: "AVAILABLE",
-        city,
-        addressLine: society ? `${society}, ${locality}` : locality,
-        amenities: selectedAmenities,
-        variants: [
-          {
-            variantName: `${bhk} Standard Configuration`,
-            bedrooms: bedroomsNum,
-            bathrooms: bathroomsNum,
-            balconies: balconiesNum,
-            price: finalPriceVal,
-            totalArea: areaNum,
-            totalAreaUnit: "sqft",
-            furnishingStatus: furnEnum,
-            availabilityStatus: availEnum,
-            isAvailable: true,
-            images: [{ url: selectedImage, isFeatured: true }],
-          },
-        ],
-      };
-
-      const res = await propertyApi.createProperty(payload);
-      if (res?.data?.id || res?.data?.slug) {
-        createdId = res.data.slug || res.data.id;
-      }
-    } catch (err: any) {
-      // If unverified seller or guest, gracefully keep listing saved in local draft
-      console.log("Live listing creation deferred to local draft:", err?.response?.data?.message || err?.message);
-    }
-
-    const newListing = {
-      id: createdId,
+    const payload = {
       title,
-      location: `${locality}, ${city}`,
-      price: formattedPrice,
-      beds: `${bhk} · ${superArea} sq.ft.`,
-      image: selectedImage,
-      status: "Active" as const,
-      views: 1,
-      leads: 0,
-      dateAdded: "Just now",
-      furnishing,
-      possession,
+      description: `Premium ${bhk} ${propertyType} situated in ${society || locality}, ${city}. Features ${selectedAmenities.slice(0, 4).join(", ")}.`,
+      transactionType: intent === "rent" ? "RENT" : "SALE",
+      propertyType: propTypeEnum,
+      propertyStatus: availEnum,
+      city,
+      addressLine: society ? `${society}, ${locality}` : locality,
       amenities: selectedAmenities,
-      userRole,
-      contactPhone,
+      variants: [
+        {
+          variantName: `${bhk} Standard Configuration`,
+          bedrooms: bedroomsNum,
+          bathrooms: bathroomsNum,
+          balconies: balconiesNum,
+          price: finalPriceVal,
+          totalArea: areaNum,
+          totalAreaUnit: "SQ_FT",
+          furnishingStatus: furnEnum,
+          availabilityStatus: "AVAILABLE",
+          isAvailable: true,
+          images: [{ url: selectedImage, isFeatured: true }],
+        },
+      ],
     };
 
+    setIsPublishing(true);
     try {
-      const existing = JSON.parse(localStorage.getItem("roofin_user_listings") || "[]");
-      const updated = [newListing, ...existing.filter((item: any) => item.id !== createdId)];
-      localStorage.setItem("roofin_user_listings", JSON.stringify(updated));
-    } catch {}
+      const res = await propertyApi.createProperty(payload);
+      const createdId = res?.data?.slug || res?.data?.id || `prop-${Date.now()}`;
 
-    setCreatedListingId(createdId);
-    setIsSuccess(true);
-    toast.success("Listing published successfully!");
+      const newListing = {
+        id: createdId,
+        title,
+        location: `${locality}, ${city}`,
+        price: formattedPrice,
+        beds: `${bhk} · ${superArea || areaNum} sq.ft.`,
+        image: selectedImage,
+        status: "Active" as const,
+        views: 1,
+        leads: 0,
+        dateAdded: "Just now",
+        furnishing,
+        possession,
+        amenities: selectedAmenities,
+        userRole,
+        contactPhone,
+      };
+
+      try {
+        const existing = JSON.parse(localStorage.getItem("roofin_user_listings") || "[]");
+        const updated = [newListing, ...existing.filter((item: any) => item.id !== createdId)];
+        localStorage.setItem("roofin_user_listings", JSON.stringify(updated));
+      } catch {}
+
+      setCreatedListingId(createdId);
+      setIsSuccess(true);
+      toast.success("Listing published successfully!");
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const message =
+        status === 401
+          ? "Please sign in as a seller to publish your listing."
+          : err?.response?.data?.message ||
+            err?.message ||
+            "Could not publish listing. Please try again.";
+      toast.error(message);
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   const handleCopyLink = () => {
@@ -809,7 +828,7 @@ export const PostPropertyWizardModal: React.FC<WizardProps> = ({
                               : "border-transparent opacity-75 hover:opacity-100"
                           }`}
                         >
-                          <Image src={img.url} alt={img.label} fill className="object-cover" />
+                          <Image src={img.url} alt={img.label} fill sizes="(max-width: 640px) 50vw, 180px" className="object-cover" />
                           <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-transparent to-transparent flex items-end p-2">
                             <span className="text-[10px] text-white font-bold truncate">{img.label}</span>
                           </div>
@@ -857,7 +876,7 @@ export const PostPropertyWizardModal: React.FC<WizardProps> = ({
               {step < 4 ? (
                 <button
                   type="button"
-                  onClick={() => setStep(step + 1)}
+                  onClick={handleContinue}
                   className="px-6 py-2.5 rounded-xl bg-[#1865F2] hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <span>Continue</span>
@@ -867,10 +886,11 @@ export const PostPropertyWizardModal: React.FC<WizardProps> = ({
                 <button
                   type="button"
                   onClick={handlePublish}
-                  className="px-6 py-2.5 rounded-xl bg-[#00D084] hover:bg-emerald-600 text-white font-bold text-xs shadow-lg transition-colors flex items-center gap-2 cursor-pointer"
+                  disabled={isPublishing}
+                  className="px-6 py-2.5 rounded-xl bg-[#00D084] hover:bg-emerald-600 text-white font-bold text-xs shadow-lg transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <Sparkles size={16} />
-                  <span>Publish Free Listing</span>
+                  <span>{isPublishing ? "Publishing..." : "Publish Free Listing"}</span>
                 </button>
               )}
             </div>
