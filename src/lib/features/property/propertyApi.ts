@@ -110,7 +110,7 @@ export interface PropertyDetailResponse {
 
 export const propertyApi = {
   // Get all properties with pagination & basic filters
-  getProperties: (params?: Record<string, any>) =>
+  getProperties: (params?: Record<string, unknown>) =>
     apiClient
       .get<PropertyListResponse>("/properties", { params })
       .then((res) => res.data),
@@ -155,7 +155,7 @@ export const propertyApi = {
   }) => {
     const isUUID = (str?: string) =>
       Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
-    const payload: any = {
+    const payload: Record<string, unknown> = {
       name: data.name.trim(),
       email: data.email.trim(),
       phone: data.phone?.trim() || undefined,
@@ -181,7 +181,7 @@ export const propertyApi = {
   }) => {
     const isUUID = (str?: string) =>
       Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
-    const payload: any = {
+    const payload: Record<string, unknown> = {
       visitDate: data.visitDate,
       startTime: data.startTime,
       endTime: data.endTime,
@@ -197,7 +197,7 @@ export const propertyApi = {
   },
 
   // Create new property listing (Verified Seller)
-  createProperty: (data: any) =>
+  createProperty: (data: Record<string, unknown>) =>
     apiClient
       .post("/properties", data)
       .then((res) => res.data),
@@ -211,7 +211,7 @@ export const propertyApi = {
       .then((res) => res.data),
 
   // Get current logged-in seller's properties
-  getMyProperties: (params?: Record<string, any>) =>
+  getMyProperties: (params?: Record<string, unknown>) =>
     apiClient
       .get("/properties/my", { params })
       .then((res) => res.data),
@@ -223,7 +223,7 @@ export const propertyApi = {
       .then((res) => res.data),
 
   // Update property listing
-  updateProperty: (id: string, data: any) =>
+  updateProperty: (id: string, data: Record<string, unknown>) =>
     apiClient
       .patch(`/properties/${id}`, data)
       .then((res) => res.data),

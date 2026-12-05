@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown, Calculator, CheckCircle2, ArrowRight, Sparkles, Building2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { PropertyEmiCalculatorModal } from "@/components/properties/PropertyEmiCalculatorModal";
+import { propertyApi } from "@/lib/features/property/propertyApi";
 
 export const BuilderSidebarLeadForm = () => {
   const [name, setName] = useState("");
@@ -38,12 +39,25 @@ export const BuilderSidebarLeadForm = () => {
     }
 
     setIsSubmitting(true);
-    const chosenProject = project || "The Terraces at Max Estate 361";
+    const chosenProject = project || "Project Enquiry";
     const leadData = {
       name: name.trim(),
       mobile: mobile.trim(),
       project: chosenProject,
     };
+
+    try {
+      await propertyApi.submitEnquiry({
+        name: name.trim(),
+        email: email.trim() || `buyer${mobile.replace(/\D/g, "").slice(-6)}@roofin.in`,
+        phone: mobile.trim(),
+        message: `Builder Lead - Project: ${chosenProject}, Budget: ${budget || "Flexible"}`,
+      });
+    } catch {
+      setIsSubmitting(false);
+      toast.error("Could not send enquiry. Please try again.");
+      return;
+    }
 
     // Save to roofin_enquiries in localStorage
     try {

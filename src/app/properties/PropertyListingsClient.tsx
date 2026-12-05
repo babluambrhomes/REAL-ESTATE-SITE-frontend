@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import Select from "react-select";
+import { usePropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 import {
   Blocks,
   Logs,
@@ -107,7 +109,6 @@ export const PropertyListingsClient = () => {
   const savedOnly = searchParams.get("saved") === "true";
   const [view, setView] = useState<"grid" | "list">(savedOnly ? "grid" : "list");
   const [showMap, setShowMap] = useState(searchParams.get("map") === "true");
-  const [page, setPage] = useState(1);
   const [selectedSort, setSelectedSort] = useState<OptionType>(sortOptions[0]);
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
@@ -138,68 +139,31 @@ export const PropertyListingsClient = () => {
   const postedBy = searchParams.get("postedBy") || "";
   const amenities = searchParams.get("amenities") || "";
 
-  // Reset page when filters change
-  useEffect(() => {
-    setPage(1);
-  }, [
-    purpose,
-    city,
-    locality,
-    budget,
-    propertyType,
-    bhk,
-    q,
-    minPrice,
-    maxPrice,
-    status,
-    postedBy,
-    amenities,
-    savedOnly,
-  ]);
+  const filterKey = `${purpose}|${city}|${locality}|${budget}|${propertyType}|${bhk}|${q}|${minPrice}|${maxPrice}|${status}|${postedBy}|${amenities}|${savedOnly}`;
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({
+    key: filterKey,
+    page: 1,
+  });
+  const page = pageState.key === filterKey ? pageState.page : 1;
 
-  // User Listed Properties from localStorage
-  const [userListings, setUserListings] = useState<Property[]>([]);
+  const { data: apiListRes, isLoading: isApiLoadingQuery } = usePropertiesQuery({
+    limit: 50,
+    page: 1,
+  });
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("roofin_user_listings");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const mapped: Property[] = parsed.map((item: any) => {
-            const numPrice = parseFloat(String(item.price || "1").replace(/[^0-9.]/g, "")) || 1;
-            const isCr = String(item.price || "").toLowerCase().includes("cr");
-            const priceValLakhs = isCr ? numPrice * 100 : numPrice;
-            return {
-              id: item.id,
-              title: item.title,
-              location: item.location || "Sector 150, Noida",
-              city: item.location?.split(",")?.[1]?.trim() || "Noida",
-              type: item.propertyType || item.category || "Apartment",
-              beds: item.beds ? item.beds.split("·")?.[0]?.trim() || "3 BHK" : "3 BHK",
-              price: item.price || "₹1.45 Cr",
-              priceValue: priceValLakhs,
-              originalPrice: isCr ? `₹${(numPrice * 1.15).toFixed(2)} Cr` : `₹${Math.round(numPrice * 1.15)} Lakh`,
-              images: item.image ? [item.image] : ["https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80"],
-              verifiedText: "VERIFIED OWNER",
-              chips: [item.beds || "3 BHK Apartment", "Direct Owner Listed"],
-              phone: item.contactPhone || "+91 9876543210",
-              infoChips: [
-                { value: item.beds?.split("·")?.[1]?.replace("sq.ft.", "")?.trim() || "1,650", label: "Sq. Ft", Icon: "/icon/location.png" },
-                { value: "100%", label: "Power Backup", Icon: "/icon/Frame.png" },
-                { value: item.possession || "Ready", label: "To Move", Icon: "/icon/Group.png" },
-              ],
-            };
-          });
-          setUserListings(mapped);
-        }
-      }
-    } catch {}
-  }, []);
+  const apiProperties = useMemo<Property[]>(() => {
+    const rawList = apiListRes?.data?.data ?? [];
+    return rawList.map(mapApiPropertyToUi);
+  }, [apiListRes]);
 
   const allAvailableProperties = useMemo(() => {
-    return [...userListings, ...properties];
-  }, [userListings]);
+    if (apiProperties.length === 0) return properties;
+    const seen = new Set(apiProperties.map((p) => String(p.slug || p.id)));
+    const remainingStatic = properties.filter(
+      (p) => !seen.has(String(p.slug || p.id))
+    );
+    return [...apiProperties, ...remainingStatic];
+  }, [apiProperties]);
 
   // 1. Dynamic Filtering Logic
   const filteredProperties = useMemo(() => {
@@ -284,7 +248,13 @@ export const PropertyListingsClient = () => {
             (item.type || "").toLowerCase().includes("land");
           if (!isPlot) return false;
         } else if (p === "rent") {
-          // Keep rental properties
+          const isRent =
+            item.chips?.some((c) => c.toLowerCase().includes("rent")) ||
+            item.category?.toLowerCase().includes("rent");
+          if (!isRent) return false;
+        } else if (p === "buy") {
+          const isRent = item.chips?.some((c) => c.toLowerCase() === "for rent");
+          if (isRent) return false;
         }
       }
 
@@ -313,32 +283,34 @@ export const PropertyListingsClient = () => {
         }
       }
 
-      // Filter by Budget Preset (priceValue is in Lakhs, e.g. 125 = 1.25 Cr)
+      // Filter by Budget Preset (normalized to Lakhs, e.g. 125 = 1.25 Cr)
+      const rawVal = item.priceValue || 0;
+      const valInLakhs = rawVal > 10000 ? rawVal / 100000 : rawVal;
+
       if (budget) {
-        const val = item.priceValue || 0;
-        if (budget === "under-30l" && val > 30) return false;
-        if (budget === "30-50l" && (val < 30 || val > 50)) return false;
-        if (budget === "50-75l" && (val < 50 || val > 75)) return false;
-        if (budget === "75l-1cr" && (val < 75 || val > 100)) return false;
-        if (budget === "1-1.5cr" && (val < 100 || val > 150)) return false;
-        if (budget === "1.5-3cr" && (val < 150 || val > 300)) return false;
-        if (budget === "above-3cr" && val < 300) return false;
+        if (budget === "under-30l" && valInLakhs > 30) return false;
+        if (budget === "30-50l" && (valInLakhs < 30 || valInLakhs > 50)) return false;
+        if (budget === "50-75l" && (valInLakhs < 50 || valInLakhs > 75)) return false;
+        if (budget === "75l-1cr" && (valInLakhs < 75 || valInLakhs > 100)) return false;
+        if (budget === "1-1.5cr" && (valInLakhs < 100 || valInLakhs > 150)) return false;
+        if (budget === "1.5-3cr" && (valInLakhs < 150 || valInLakhs > 300)) return false;
+        if (budget === "above-3cr" && valInLakhs < 300) return false;
         // Rental budget presets
-        if (budget === "under-15k" && val > 0.15) return false;
-        if (budget === "15k-30k" && (val < 0.15 || val > 0.3)) return false;
-        if (budget === "30k-50k" && (val < 0.3 || val > 0.5)) return false;
-        if (budget === "50k-1l" && (val < 0.5 || val > 1.0)) return false;
-        if (budget === "above-1l" && val < 1.0) return false;
+        if (budget === "under-15k" && valInLakhs > 0.15) return false;
+        if (budget === "15k-30k" && (valInLakhs < 0.15 || valInLakhs > 0.3)) return false;
+        if (budget === "30k-50k" && (valInLakhs < 0.3 || valInLakhs > 0.5)) return false;
+        if (budget === "50k-1l" && (valInLakhs < 0.5 || valInLakhs > 1.0)) return false;
+        if (budget === "above-1l" && valInLakhs < 1.0) return false;
       }
 
       // Filter by Min/Max Price from slider (supports INR rupees or Lakhs)
       if (minPrice) {
         const minLakhs = Number(minPrice) > 10000 ? Number(minPrice) / 100000 : Number(minPrice);
-        if (!isNaN(minLakhs) && (item.priceValue || 0) < minLakhs) return false;
+        if (!isNaN(minLakhs) && valInLakhs < minLakhs) return false;
       }
       if (maxPrice) {
         const maxLakhs = Number(maxPrice) > 10000 ? Number(maxPrice) / 100000 : Number(maxPrice);
-        if (!isNaN(maxLakhs) && (item.priceValue || 0) > maxLakhs) return false;
+        if (!isNaN(maxLakhs) && valInLakhs > maxLakhs) return false;
       }
 
       // Filter by Construction Status (e.g. "Ready to move", "Under Construction", "New Launch")
@@ -511,8 +483,7 @@ export const PropertyListingsClient = () => {
       return true;
     });
 
-    // If query filter produced 0 matches, fallback gracefully to all properties so the page never renders a blank/empty screen
-    return results.length > 0 ? results : allAvailableProperties;
+    return results;
   }, [allAvailableProperties, purpose, city, locality, budget, minPrice, maxPrice, status, propertyType, bhk, postedBy, q, savedOnly, savedIds]);
 
   // 2. Sorting Logic
@@ -528,16 +499,15 @@ export const PropertyListingsClient = () => {
     return list;
   }, [filteredProperties, selectedSort]);
 
-  // Pure Frontend Mode: local sortedProperties without backend calls
-  const isApiLoading = false;
+  const isApiLoading = isApiLoadingQuery && apiProperties.length === 0;
   const itemsPerPage = view === "list" ? 5 : 12;
-  const totalItems = savedOnly ? sortedProperties.length : 2376;
+  const totalItems = sortedProperties.length;
   const totalPages = Math.max(1, Math.ceil(sortedProperties.length / itemsPerPage));
   const currentPage = Math.min(page, totalPages);
   const visible = sortedProperties.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const handlePageChange = (newPage: number) => {
-    setPage(newPage);
+    setPageState({ key: filterKey, page: newPage });
     window.scrollTo({ top: 120, behavior: "smooth" });
   };
 

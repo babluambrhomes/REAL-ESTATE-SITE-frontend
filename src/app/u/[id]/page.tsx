@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -42,6 +42,7 @@ import { SearchHeader } from "@/components/layout/SearchHeader";
 import { PropertyCard } from "@/components/card/PropertyCard";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { updateUser } from "@/store/slice/authSlice";
+import { userApi } from "@/lib/features/user/userApi";
 import { useWishlist, getSavedPropertiesData } from "@/lib/wishlist";
 import { properties, fastSellingProperties, handpickedProperties } from "@/data/properties";
 import type { Property } from "@/types";
@@ -132,11 +133,11 @@ export default function UserProfilePage() {
   const { user: currentUser, isAuthenticated } = useAppSelector((state) => state.auth);
   const { savedIds, count: wishlistCount, clearAll: clearWishlist } = useWishlist();
 
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const isMounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   // If user visits /u/me or their own ID, treat as self dashboard
   const isSelf =
@@ -145,30 +146,46 @@ export default function UserProfilePage() {
       (currentUser?.id && String(currentUser.id) === String(userId)) ||
       (!userId && isAuthenticated));
 
-  const [activeTab, setActiveTab] = useState<ActiveTabType>("saved");
-
-  useEffect(() => {
-    const tabParam = searchParams.get("tab") as ActiveTabType;
-    if (
-      tabParam &&
-      ["saved", "visits", "enquiries", "offers", "listings", "settings"].includes(tabParam)
-    ) {
-      setActiveTab(tabParam);
-    }
-  }, [searchParams]);
+  const tabParamRaw = searchParams.get("tab") as ActiveTabType | null;
+  const validTabParam =
+    tabParamRaw &&
+    ["saved", "visits", "enquiries", "offers", "listings", "settings"].includes(tabParamRaw)
+      ? tabParamRaw
+      : null;
+  const [selectedTab, setSelectedTab] = useState<ActiveTabType | null>(null);
+  const activeTab: ActiveTabType = selectedTab ?? validTabParam ?? "saved";
+  const setActiveTab = (next: ActiveTabType) => setSelectedTab(next);
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
 
   // Profile Edit Form State
-  const [profileForm, setProfileForm] = useState({
-    firstName: currentUser?.person?.firstName || "",
-    lastName: currentUser?.person?.lastName || "",
-    email: currentUser?.email || "",
-    phone: currentUser?.phone || "",
-    city: currentUser?.person?.city || "Noida",
-    budget: "₹1 Cr - ₹2 Cr",
-    propertyInterest: "Apartments / Flats",
-    bio: currentUser?.person?.bio || "Passionate real estate enthusiast looking for dream investments in NCR.",
+  const [profileForm, setProfileForm] = useState(() => {
+    let savedName = "";
+    let savedPhone = "";
+    let savedCity = "";
+    let savedBudget = "";
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("roofin_user_profile");
+        if (raw) {
+          const p = JSON.parse(raw) as Record<string, string>;
+          savedName = p.name || "";
+          savedPhone = p.phone || "";
+          savedCity = p.city || "";
+          savedBudget = p.budget || "";
+        }
+      } catch {}
+    }
+    return {
+      firstName: currentUser?.person?.firstName || savedName.split(" ")[0] || "",
+      lastName: currentUser?.person?.lastName || savedName.split(" ").slice(1).join(" ") || "",
+      email: currentUser?.email || "",
+      phone: currentUser?.phone || savedPhone || "",
+      city: currentUser?.person?.city || savedCity || "Noida",
+      budget: savedBudget || "₹1 Cr - ₹2 Cr",
+      propertyInterest: "Apartments / Flats",
+      bio: currentUser?.person?.bio || "Real estate buyer & investor.",
+    };
   });
 
   // Reschedule Visit State
@@ -177,139 +194,15 @@ export default function UserProfilePage() {
   const [rescheduleSlot, setRescheduleSlot] = useState("10:00 AM - 01:00 PM");
 
   // Claimed Offers State
-  const [claimedOffers, setClaimedOffers] = useState<ClaimedOfferItem[]>([]);
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
-
-  useEffect(() => {
-    // 1. Preload User Profile
-    try {
-      const savedProfile = localStorage.getItem("roofin_user_profile");
-      if (savedProfile) {
-        const p = JSON.parse(savedProfile);
-        setProfileForm((prev) => ({
-          ...prev,
-          firstName: p.name?.split(" ")?.[0] || prev.firstName,
-          lastName: p.name?.split(" ")?.slice(1)?.join(" ") || prev.lastName,
-          phone: p.phone || prev.phone,
-          city: p.city || prev.city,
-          budget: p.budget || prev.budget,
-        }));
-      } else if (currentUser) {
-        setProfileForm({
-          firstName: currentUser.person?.firstName || "",
-          lastName: currentUser.person?.lastName || "",
-          email: currentUser.email || "",
-          phone: currentUser.phone || "",
-          city: currentUser.person?.city || "Noida",
-          budget: "₹1 Cr - ₹2 Cr",
-          propertyInterest: "Apartments / Flats",
-          bio: currentUser.person?.bio || "Passionate real estate enthusiast looking for dream investments in NCR.",
-        });
-      }
-    } catch {}
-
-    // 2. Load Real Site Visits from localStorage
-    try {
-      const rawVisits = localStorage.getItem("roofin_site_visits");
-      if (rawVisits) {
-        const parsed = JSON.parse(rawVisits);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const formatted: SiteVisitItem[] = parsed.map((item: any, idx: number) => ({
-            id: item.id || `sv-local-${idx}`,
-            propertyTitle: item.propertyTitle || "Verified Property Site Visit",
-            propertyLocation: item.propertyLocation || "Sector 103 / 76, Noida",
-            propertyImage: item.propertyImage || "/images/properties/terraces-max-estate-clean.png",
-            visitDate: item.visitDate || item.date || "Scheduled Slot",
-            timeSlot: item.timeSlot || item.slot || "10:00 AM - 01:00 PM",
-            advisorName: item.advisorName || "Amit Sharma",
-            advisorPhone: item.advisorPhone || "+91 9870000003",
-            status: item.status || "Confirmed",
-            meetingPoint: item.meetingPoint || "Project Sales Lounge, Tower A Entrance Gate",
-          }));
-          setSiteVisits((prev) => {
-            const ids = new Set(formatted.map((f) => f.id));
-            const remaining = prev.filter((p) => !ids.has(p.id));
-            return [...formatted, ...remaining];
-          });
-        }
-      }
-    } catch {}
-
-    // 3. Load Real Enquiries & Callbacks from localStorage
-    try {
-      const storedEnquiries = JSON.parse(localStorage.getItem("roofin_enquiries") || "[]");
-      const storedCallbacks = JSON.parse(localStorage.getItem("roofin_callback_requests") || "[]");
-      const storedBrochures = JSON.parse(localStorage.getItem("roofin_brochure_leads") || "[]");
-
-      const dynamicEnquiries: EnquiryItem[] = [
-        ...storedEnquiries.map((e: any) => ({
-          id: e.id,
-          propertyTitle: e.propertyTitle,
-          propertyLocation: e.propertyLocation || "Noida",
-          dealerName: e.dealerName || "Official Partner",
-          date: e.date,
-          message: e.message || "Requested property details",
-          status: (e.status || "Dealer Assigned") as any,
-          propertyId: e.propertyId || "1",
-        })),
-        ...storedCallbacks.map((cb: any) => ({
-          id: cb.id,
-          propertyTitle: cb.propertyTitle,
-          propertyLocation: cb.propertyLocation || "Noida",
-          dealerName: "Verified Dealer Desk",
-          date: cb.date,
-          message: `Requested callback for slot: ${cb.timeSlot}`,
-          status: "Callback Scheduled" as any,
-          propertyId: cb.propertyId || "1",
-        })),
-        ...storedBrochures.map((b: any, idx: number) => ({
-          id: `br-${idx}`,
-          propertyTitle: b.propertyTitle,
-          propertyLocation: "Noida / NCR",
-          dealerName: "Roofin Documentation Desk",
-          date: new Date(b.timestamp || Date.now()).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
-          message: "Downloaded official project brochure & prospectus",
-          status: "Completed" as any,
-          propertyId: String(b.propertyId || "1"),
-        })),
-      ];
-
-      if (dynamicEnquiries.length > 0) {
-        setEnquiries((prev) => {
-          const ids = new Set(dynamicEnquiries.map((d) => d.id));
-          return [...dynamicEnquiries, ...prev.filter((p) => !ids.has(p.id))];
-        });
-      }
-    } catch {}
-
-    // 4. Load Claimed Offers
+  const [claimedOffers] = useState<ClaimedOfferItem[]>(() => {
+    if (typeof window === "undefined") return [];
     try {
       const storedOffers = JSON.parse(localStorage.getItem("roofin_claimed_offers") || "[]");
-      if (Array.isArray(storedOffers) && storedOffers.length > 0) {
-        setClaimedOffers(storedOffers);
-      } else {
-        // Sample default voucher
-        setClaimedOffers([
-          {
-            id: "sample-offer-1",
-            title: "Zero Brokerage on Verified Homes",
-            discount: "100% OFF",
-            code: "ROOFIN-ZERO-FESTIVE",
-            validUntil: "30 Nov 2026",
-            claimedAt: new Date().toISOString(),
-          },
-        ]);
-      }
+      if (Array.isArray(storedOffers)) return storedOffers as ClaimedOfferItem[];
     } catch {}
-
-    // 5. Load User Listed Properties
-    try {
-      const storedListings = JSON.parse(localStorage.getItem("roofin_user_listings") || "[]");
-      if (Array.isArray(storedListings) && storedListings.length > 0) {
-        setMyListings(storedListings);
-      }
-    } catch {}
-  }, [currentUser]);
+    return [];
+  });
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Display identities
   const displayName = isSelf && currentUser
@@ -317,13 +210,15 @@ export default function UserProfilePage() {
       currentUser.phone ||
       currentUser.email?.split("@")[0] ||
       "Verified Member"
-    : "Jitender Singh";
+    : "Roofin Member";
 
+  const roleName = currentUser?.memberships?.[0]?.role?.roleName?.toUpperCase() || "";
+  const legacyRole = (currentUser as { role?: string } | null)?.role;
   const displayRole = isSelf && currentUser
-    ? (currentUser.memberships?.[0]?.role?.roleName?.toUpperCase().includes("SELLER") || (currentUser as any).role === "SELLER")
+    ? roleName.includes("SELLER") || legacyRole === "SELLER"
       ? "Registered Property Seller"
       : "Verified Roofin Member"
-    : "Senior Property Consultant";
+    : "Roofin Member";
 
   const avatarUrl = isSelf && currentUser?.person?.avatarUrl
     ? currentUser.person.avatarUrl
@@ -377,75 +272,83 @@ export default function UserProfilePage() {
   }, [savedIds]);
 
   // 2. Booked Site Visits State
-  const [siteVisits, setSiteVisits] = useState<SiteVisitItem[]>([
-    {
-      id: "sv-101",
-      propertyTitle: "NBCC Aspire Silicon City",
-      propertyLocation: "Sector 76, Central Noida",
-      propertyImage:
-        "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=600&q=80",
-      visitDate: "Saturday, Oct 24, 2026",
-      timeSlot: "10:00 AM - 01:00 PM",
-      advisorName: "Amit Sharma",
-      advisorPhone: "+91 9870000003",
-      status: "Confirmed",
-      meetingPoint: "Project Sales Lounge, Tower A Entrance Gate",
-    },
-    {
-      id: "sv-102",
-      propertyTitle: "ATS Knightsbridge Ultra Luxury",
-      propertyLocation: "Sector 124, Expressway, Noida",
-      propertyImage:
-        "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=600&q=80",
-      visitDate: "Wednesday, Oct 28, 2026",
-      timeSlot: "02:00 PM - 05:00 PM",
-      advisorName: "Pooja Nair",
-      advisorPhone: "+91 9870000009",
-      status: "Pending",
-      meetingPoint: "Clubhouse Reception Lobby",
-    },
-  ]);
+  const [siteVisits, setSiteVisits] = useState<SiteVisitItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const rawVisits = localStorage.getItem("roofin_site_visits");
+      if (!rawVisits) return [];
+      const parsed = JSON.parse(rawVisits) as Array<Record<string, string>>;
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map((item, idx) => ({
+        id: item.id || `sv-local-${idx}`,
+        propertyTitle: item.propertyTitle || "Property Site Visit",
+        propertyLocation: item.propertyLocation || "Location listed",
+        propertyImage: item.propertyImage || "/images/properties/terraces-max-estate-clean.png",
+        visitDate: item.visitDate || item.date || "Scheduled Slot",
+        timeSlot: item.timeSlot || item.slot || "10:00 AM - 01:00 PM",
+        advisorName: item.advisorName || "Roofin Advisor",
+        advisorPhone: item.advisorPhone || "",
+        status: (item.status as SiteVisitItem["status"]) || "Confirmed",
+        meetingPoint: item.meetingPoint || "Property Gate / Sales Lounge",
+      }));
+    } catch {
+      return [];
+    }
+  });
 
   // 3. Submitted Enquiries State
-  const [enquiries, setEnquiries] = useState<EnquiryItem[]>([
-    {
-      id: "enq-201",
-      propertyTitle: "The Terraces at Max Estate 361",
-      propertyLocation: "Sector 103, Noida Extension",
-      dealerName: "Max Estates Official Partner",
-      date: "14 Oct 2026",
-      message: "Interested in 3 BHK Unit with park facing balcony. Please share floor plans & payment terms.",
-      status: "Dealer Assigned",
-      propertyId: "max-estate-1",
-    },
-    {
-      id: "enq-202",
-      propertyTitle: "Godrej Woods Nature Living",
-      propertyLocation: "Sector 43, Central Noida",
-      dealerName: "Roofin Verified Dealer Desk",
-      date: "11 Oct 2026",
-      message: "Requested callback regarding home loan bank subsidy and special festive discounts.",
-      status: "Callback Scheduled",
-      propertyId: "godrej-woods-1",
-    },
-  ]);
+  const [enquiries, setEnquiries] = useState<EnquiryItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const storedEnquiries = JSON.parse(localStorage.getItem("roofin_enquiries") || "[]") as Array<Record<string, string>>;
+      const storedCallbacks = JSON.parse(localStorage.getItem("roofin_callback_requests") || "[]") as Array<Record<string, string>>;
+      const storedBrochures = JSON.parse(localStorage.getItem("roofin_brochure_leads") || "[]") as Array<Record<string, string>>;
+      return [
+        ...storedEnquiries.map((e, idx) => ({
+          id: e.id || `enq-${idx}`,
+          propertyTitle: e.propertyTitle || "Property Enquiry",
+          propertyLocation: e.propertyLocation || "",
+          dealerName: e.dealerName || "Seller",
+          date: e.date || (e.createdAt ? new Date(e.createdAt).toLocaleDateString("en-IN") : ""),
+          message: e.message || "Requested property details",
+          status: (e.status as EnquiryItem["status"]) || "Dealer Assigned",
+          propertyId: e.propertyId || "1",
+        })),
+        ...storedCallbacks.map((cb, idx) => ({
+          id: cb.id || `cb-${idx}`,
+          propertyTitle: cb.propertyTitle || "Callback Request",
+          propertyLocation: cb.propertyLocation || "",
+          dealerName: "Seller Desk",
+          date: cb.date || "",
+          message: `Requested callback for slot: ${cb.timeSlot || ""}`,
+          status: "Callback Scheduled" as const,
+          propertyId: cb.propertyId || "1",
+        })),
+        ...storedBrochures.map((b, idx) => ({
+          id: `br-${idx}`,
+          propertyTitle: b.propertyTitle || "Brochure Request",
+          propertyLocation: "",
+          dealerName: "Documentation Desk",
+          date: b.timestamp ? new Date(b.timestamp).toLocaleDateString("en-IN") : "",
+          message: "Downloaded official project brochure",
+          status: "Completed" as const,
+          propertyId: String(b.propertyId || "1"),
+        })),
+      ];
+    } catch {
+      return [];
+    }
+  });
 
   // 4. User Listed Properties State (for Seller / Owner flow)
-  const [myListings, setMyListings] = useState<UserListingItem[]>([
-    {
-      id: "prop-listed-1",
-      title: "Semi Furnished 3 BHK in Sector 75",
-      location: "Golf City, Sector 75, Noida",
-      price: "₹1.15 Cr",
-      beds: "3 BHK · 1450 sq.ft.",
-      image:
-        "https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=600&q=80",
-      status: "Active",
-      views: 342,
-      leads: 18,
-      dateAdded: "08 Oct 2026",
-    },
-  ]);
+  const [myListings, setMyListings] = useState<UserListingItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const storedListings = JSON.parse(localStorage.getItem("roofin_user_listings") || "[]");
+      if (Array.isArray(storedListings)) return storedListings as UserListingItem[];
+    } catch {}
+    return [];
+  });
 
   const handleShareProfile = () => {
     if (typeof window !== "undefined") {
@@ -457,6 +360,20 @@ export default function UserProfilePage() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const fullName = `${profileForm.firstName} ${profileForm.lastName}`.trim();
+
+    if (isAuthenticated) {
+      try {
+        await userApi.updateProfile({
+          firstName: profileForm.firstName.trim() || undefined,
+          lastName: profileForm.lastName.trim() || undefined,
+          city: profileForm.city.trim() || undefined,
+        });
+      } catch {
+        toast.error("Could not save profile to server. Please try again.");
+        return;
+      }
+    }
+
     dispatch(
       updateUser({
         person: {
@@ -490,8 +407,8 @@ export default function UserProfilePage() {
     setEnquiries((prev) => {
       const updated = prev.filter((e) => e.id !== id);
       try {
-        const stored = JSON.parse(localStorage.getItem("roofin_enquiries") || "[]");
-        localStorage.setItem("roofin_enquiries", JSON.stringify(stored.filter((e: any) => e.id !== id)));
+        const stored = JSON.parse(localStorage.getItem("roofin_enquiries") || "[]") as Array<{ id?: string }>;
+        localStorage.setItem("roofin_enquiries", JSON.stringify(stored.filter((e) => e.id !== id)));
       } catch {}
       return updated;
     });
@@ -502,8 +419,8 @@ export default function UserProfilePage() {
     setMyListings((prev) => {
       const updated = prev.filter((l) => l.id !== id);
       try {
-        const stored = JSON.parse(localStorage.getItem("roofin_user_listings") || "[]");
-        localStorage.setItem("roofin_user_listings", JSON.stringify(stored.filter((l: any) => l.id !== id)));
+        const stored = JSON.parse(localStorage.getItem("roofin_user_listings") || "[]") as Array<{ id?: string }>;
+        localStorage.setItem("roofin_user_listings", JSON.stringify(stored.filter((l) => l.id !== id)));
       } catch {}
       return updated;
     });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import {
   X,
   Calendar,
@@ -10,17 +10,17 @@ import {
   Mail,
   CheckCircle2,
   MapPin,
-  Building2,
-  CalendarDays,
   Sparkles,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { propertyApi } from "@/lib/features/property/propertyApi";
 
 interface PropertySiteVisitModalProps {
   isOpen: boolean;
   onClose: () => void;
   property: {
     id?: string | number;
+    sellerId?: string;
     title: string;
     location: string;
     price?: string;
@@ -32,20 +32,20 @@ export const PropertySiteVisitModal: React.FC<PropertySiteVisitModalProps> = ({
   onClose,
   property,
 }) => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [selectedDay, setSelectedDay] = useState<"today" | "tomorrow" | "weekend" | "custom">("tomorrow");
-  const [customDate, setCustomDate] = useState("");
+  const [customDate] = useState("");
   const [selectedTimeSlot, setSelectedTimeSlot] = useState("11:00 AM - 01:00 PM");
   const [needCab, setNeedCab] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Lock body scroll on open
   useEffect(() => {
@@ -70,7 +70,7 @@ export const PropertySiteVisitModal: React.FC<PropertySiteVisitModalProps> = ({
     { label: "Evening", time: "03:00 PM - 06:00 PM" },
   ];
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       toast.error("Please enter your name");
@@ -84,6 +84,27 @@ export const PropertySiteVisitModal: React.FC<PropertySiteVisitModalProps> = ({
 
     setIsSubmitting(true);
 
+    const targetDate = new Date();
+    if (selectedDay === "tomorrow") {
+      targetDate.setDate(targetDate.getDate() + 1);
+    } else if (selectedDay === "weekend") {
+      const day = targetDate.getDay();
+      const daysUntilSaturday = (6 - day + 7) % 7 || 7;
+      targetDate.setDate(targetDate.getDate() + daysUntilSaturday);
+    }
+    const isoDate =
+      selectedDay === "custom" && customDate
+        ? customDate
+        : targetDate.toISOString().slice(0, 10);
+
+    const start24h = selectedTimeSlot.startsWith("10:")
+      ? "10:00"
+      : selectedTimeSlot.startsWith("12:")
+      ? "12:00"
+      : selectedTimeSlot.startsWith("03:")
+      ? "15:00"
+      : "11:00";
+
     const visitDateLabel =
       selectedDay === "today"
         ? "Today"
@@ -91,34 +112,48 @@ export const PropertySiteVisitModal: React.FC<PropertySiteVisitModalProps> = ({
         ? "Tomorrow"
         : selectedDay === "weekend"
         ? "This Weekend"
-        : customDate || "Custom Date";
-
-    const newEnquiry = {
-      id: "sv_" + Date.now(),
-      propertyId: property.id,
-      propertyTitle: property.title,
-      propertyLocation: property.location,
-      name: name.trim(),
-      phone: cleanPhone,
-      email: email.trim(),
-      visitDate: visitDateLabel,
-      timeSlot: selectedTimeSlot,
-      needCab,
-      status: "Site Visit Scheduled",
-      createdAt: new Date().toISOString(),
-    };
+        : customDate || isoDate;
 
     try {
-      const existing = JSON.parse(localStorage.getItem("roofin_enquiries") || "[]");
-      existing.unshift(newEnquiry);
-      localStorage.setItem("roofin_enquiries", JSON.stringify(existing));
-    } catch {}
+      await propertyApi.bookSiteVisit({
+        propertyId: typeof property.id === "string" ? property.id : undefined,
+        sellerId: property.sellerId,
+        visitDate: isoDate,
+        startTime: start24h,
+        name: name.trim(),
+        phone: `+91${cleanPhone}`,
+        email: email.trim() || undefined,
+        message: `${visitDateLabel} (${selectedTimeSlot})${needCab ? " • Free cab pickup requested" : ""}`,
+      });
 
-    setTimeout(() => {
-      setIsSubmitting(false);
+      const newVisitRecord = {
+        id: "sv_" + Date.now(),
+        propertyId: property.id,
+        propertyTitle: property.title,
+        propertyLocation: property.location,
+        name: name.trim(),
+        phone: cleanPhone,
+        email: email.trim(),
+        visitDate: visitDateLabel,
+        timeSlot: selectedTimeSlot,
+        needCab,
+        status: "Confirmed",
+        createdAt: new Date().toISOString(),
+      };
+
+      try {
+        const existing = JSON.parse(localStorage.getItem("roofin_site_visits") || "[]");
+        existing.unshift(newVisitRecord);
+        localStorage.setItem("roofin_site_visits", JSON.stringify(existing));
+      } catch {}
+
       setIsSuccess(true);
       toast.success("Site visit booked! Our advisor will call to confirm.");
-    }, 600);
+    } catch {
+      toast.error("Could not book site visit. Please check your details and try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const resetAndClose = () => {

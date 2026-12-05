@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Property } from "@/types";
 
 const STORAGE_KEY = "roofin_saved_properties";
@@ -76,23 +76,30 @@ export function clearAllWishlist(): void {
   }
 }
 
+function subscribeWishlistStore(callback: () => void) {
+  window.addEventListener(EVENT_NAME, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(EVENT_NAME, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getWishlistSnapshot(): string {
+  try {
+    return localStorage.getItem(STORAGE_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
 export function useWishlist() {
-  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const snapshot = useSyncExternalStore(subscribeWishlistStore, getWishlistSnapshot, () => "[]");
 
-  const refresh = useCallback(() => {
-    setSavedIds(getSavedPropertyIds());
-  }, []);
-
-  useEffect(() => {
-    refresh();
-    const handleStorage = () => refresh();
-    window.addEventListener(EVENT_NAME, handleStorage);
-    window.addEventListener("storage", handleStorage);
-    return () => {
-      window.removeEventListener(EVENT_NAME, handleStorage);
-      window.removeEventListener("storage", handleStorage);
-    };
-  }, [refresh]);
+  const savedIds = useMemo(() => {
+    void snapshot;
+    return getSavedPropertyIds();
+  }, [snapshot]);
 
   const toggle = useCallback(
     (id: string | number, propertyData?: Property) => {

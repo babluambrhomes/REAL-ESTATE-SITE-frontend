@@ -1,17 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Heart, Share2, ShieldCheck, MapPin, PhoneCall, ArrowRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Heart, Share2, ShieldCheck, PhoneCall, ArrowRight } from "lucide-react";
 import type { Swiper as SwiperType } from "swiper";
-import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import toast from "react-hot-toast";
 import { useWishlist } from "@/lib/wishlist";
+import { usePropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 
 interface HandpickedItem {
   id: string;
+  slug?: string;
   image: string;
   tag: string;
   title: string;
@@ -61,9 +63,28 @@ const HANDPICKED_DATA: HandpickedItem[] = [
 export const HandpickedProperties = () => {
   const swiperRef = useRef<SwiperType | null>(null);
   const { isSaved, toggle } = useWishlist();
+  const { data: apiListRes } = usePropertiesQuery({ limit: 6, page: 1 });
+
+  const displayItems = useMemo<HandpickedItem[]>(() => {
+    const live = (apiListRes?.data?.data ?? []).map(mapApiPropertyToUi).slice(0, 3);
+    if (live.length === 0) return HANDPICKED_DATA;
+    return live.map((p) => ({
+      id: String(p.id || p.title),
+      slug: p.slug,
+      image: p.images?.[0] || HANDPICKED_DATA[0].image,
+      tag: p.chips?.[0] || `${p.beds || "3 BHK"} ${p.type || "Apartment"}`,
+      title: p.title,
+      location: p.location,
+      price: p.price,
+      originalPrice: p.originalPrice || "",
+      discountText: p.discount ? `${p.discount} on this verified listing` : "Verified listing on Roofin",
+      phone: p.phone || "+919876543210",
+    }));
+  }, [apiListRes]);
 
   const handleShare = (item: HandpickedItem) => {
-    const fullUrl = typeof window !== "undefined" ? `${window.location.origin}/properties/${encodeURIComponent(item.title)}` : `/properties/${encodeURIComponent(item.title)}`;
+    const key = encodeURIComponent(item.slug || item.id || item.title);
+    const fullUrl = typeof window !== "undefined" ? `${window.location.origin}/properties/${key}` : `/properties/${key}`;
     if (navigator.share) {
       navigator.share({ title: item.title, url: fullUrl }).catch(() => {});
     } else if (navigator.clipboard) {
@@ -119,7 +140,7 @@ export const HandpickedProperties = () => {
 
       {/* 3 Luxury Handpicked Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {HANDPICKED_DATA.map((item) => (
+        {displayItems.map((item) => (
           <div
             key={item.id}
             className="group flex flex-col justify-between overflow-hidden rounded-[20px] bg-white border border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(24,101,242,0.12)]"
@@ -233,7 +254,7 @@ export const HandpickedProperties = () => {
                 </div>
 
                 <Link
-                  href={`/properties/${encodeURIComponent(item.title)}`}
+                  href={`/properties/${encodeURIComponent(item.slug || item.id || item.title)}`}
                   className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1865F2] hover:bg-[#1250C4] px-5 sm:px-6 py-2.5 text-[13px] sm:text-[14px] font-medium text-white shadow-xs transition-all duration-200 hover:scale-105 cursor-pointer shrink-0"
                 >
                   <span>View Details</span>

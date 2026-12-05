@@ -36,6 +36,13 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { SearchHeader } from "@/components/layout/SearchHeader";
+import { propertyApi } from "@/lib/features/property/propertyApi";
+import {
+  usePropertiesQuery,
+  usePropertyDetailQuery,
+} from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
+import { useAppSelector } from "@/store/hooks";
 import { Breadcrumb } from "@/components/common/Breadcrumb";
 import ViewMap from "@/components/common/ViewMap";
 import { PropertyCard } from "@/components/card/PropertyCard";
@@ -269,6 +276,23 @@ const FAQS_DATA = [
 export default function PropertyDetailsPage() {
   const params = useParams();
   const router = useRouter();
+  const currentUser = useAppSelector((state) => state.auth.user);
+
+  const rawParam = typeof params?.id === "string" ? params.id : "1";
+  const decodedParam = useMemo(() => {
+    try {
+      return decodeURIComponent(rawParam).trim();
+    } catch {
+      return rawParam.trim();
+    }
+  }, [rawParam]);
+
+  const slugifiedParam = useMemo(() => {
+    return decodedParam.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  }, [decodedParam]);
+
+  const { data: detailRes } = usePropertyDetailQuery(decodedParam);
+  const { data: apiListRes } = usePropertiesQuery({ limit: 30, page: 1 });
 
   // ─── STATE MANAGEMENT ────────────────────────────────────────────────────────
   const { isSaved, toggle: toggleWishlist } = useWishlist();
@@ -285,10 +309,12 @@ export default function PropertyDetailsPage() {
 
   // Enquiry Form State
   const [enquiryName, setEnquiryName] = useState("");
+  const [enquiryEmail, setEnquiryEmail] = useState("");
   const [enquiryPhone, setEnquiryPhone] = useState("");
   const [countryCode, setCountryCode] = useState(COUNTRY_CODE_OPTIONS[0]);
   const [enquiryMsg, setEnquiryMsg] = useState("I am interested in this property.");
   const [agreedTerms, setAgreedTerms] = useState(true);
+  const [isSendingEnquiry, setIsSendingEnquiry] = useState(false);
 
   // Interactive Modals & UI States
   const [isBrochureOpen, setIsBrochureOpen] = useState(false);
@@ -311,10 +337,20 @@ export default function PropertyDetailsPage() {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            userListings = parsed.map((item: any) => ({
+            userListings = parsed.map((item: {
+              id?: string | number;
+              slug?: string;
+              title?: string;
+              location?: string;
+              propertyType?: string;
+              beds?: string;
+              price?: string;
+              image?: string;
+              contactPhone?: string;
+            }) => ({
               id: item.id,
               slug: item.slug || (item.title ? item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") : String(item.id)),
-              title: item.title,
+              title: item.title || "Listed Property",
               location: item.location || "Sector 150, Noida",
               city: item.location?.split(",")?.[1]?.trim() || "Noida",
               type: item.propertyType || "Apartment",
@@ -400,21 +436,19 @@ export default function PropertyDetailsPage() {
       nearby: [{ label: "Top Schools" }, { label: "Expressway Exit" }],
     }));
 
-    return [...userListings, ...properties, ...priceDroppedProperties, ...readyToMoveProperties, ...handpickedListings];
-  }, []);
+    const apiMappedDetail = detailRes?.data ? [mapApiPropertyToUi(detailRes.data)] : [];
+    const apiMappedList = (apiListRes?.data?.data ?? []).map(mapApiPropertyToUi);
 
-  const rawParam = typeof params?.id === "string" ? params.id : "1";
-  const decodedParam = useMemo(() => {
-    try {
-      return decodeURIComponent(rawParam).trim();
-    } catch {
-      return rawParam.trim();
-    }
-  }, [rawParam]);
-
-  const slugifiedParam = useMemo(() => {
-    return decodedParam.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-  }, [decodedParam]);
+    return [
+      ...apiMappedDetail,
+      ...apiMappedList,
+      ...userListings,
+      ...properties,
+      ...priceDroppedProperties,
+      ...readyToMoveProperties,
+      ...handpickedListings,
+    ];
+  }, [detailRes, apiListRes]);
 
   const property: Property = useMemo(() => {
     // 1. Direct match on id
@@ -535,7 +569,7 @@ export default function PropertyDetailsPage() {
     return figmaDefaultImages;
   }, [property]);
 
-  const handleEnquirySubmit = (e: React.FormEvent) => {
+  const handleEnquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!enquiryName.trim() || !enquiryPhone.trim()) {
       toast.error("Please enter your name and phone number");
@@ -546,27 +580,49 @@ export default function PropertyDetailsPage() {
       return;
     }
 
-    const newEnquiry = {
-      id: "enq_" + Date.now(),
-      propertyId: property.id,
-      propertyTitle: property.title,
-      propertyLocation: property.location,
-      name: enquiryName.trim(),
-      phone: countryCode.value + " " + enquiryPhone.trim(),
-      message: enquiryMsg,
-      status: "Dealer Enquiry Sent",
-      createdAt: new Date().toISOString(),
-    };
+    const emailToSend =
+      enquiryEmail.trim() ||
+      currentUser?.email ||
+      `buyer-${enquiryPhone.replace(/\D/g, "").slice(-10) || "lead"}@roofin.in`;
 
+    setIsSendingEnquiry(true);
     try {
-      const existing = JSON.parse(localStorage.getItem("roofin_enquiries") || "[]");
-      existing.unshift(newEnquiry);
-      localStorage.setItem("roofin_enquiries", JSON.stringify(existing));
-    } catch {}
+      await propertyApi.submitEnquiry({
+        propertyId: typeof property.id === "string" ? property.id : undefined,
+        sellerId: property.seller?.id,
+        name: enquiryName.trim(),
+        email: emailToSend,
+        phone: `${countryCode.value}${enquiryPhone.trim()}`,
+        message: enquiryMsg.trim() || "Interested in this property",
+      });
 
-    toast.success("Enquiry sent to dealer successfully! An agent will call you shortly.");
-    setEnquiryName("");
-    setEnquiryPhone("");
+      const newEnquiry = {
+        id: "enq_" + Date.now(),
+        propertyId: property.id,
+        propertyTitle: property.title,
+        propertyLocation: property.location,
+        name: enquiryName.trim(),
+        phone: countryCode.value + " " + enquiryPhone.trim(),
+        message: enquiryMsg,
+        status: "Dealer Assigned",
+        createdAt: new Date().toISOString(),
+      };
+
+      try {
+        const existing = JSON.parse(localStorage.getItem("roofin_enquiries") || "[]");
+        existing.unshift(newEnquiry);
+        localStorage.setItem("roofin_enquiries", JSON.stringify(existing));
+      } catch {}
+
+      toast.success("Enquiry sent to dealer successfully! An agent will call you shortly.");
+      setEnquiryName("");
+      setEnquiryEmail("");
+      setEnquiryPhone("");
+    } catch {
+      toast.error("Could not send enquiry. Please try again.");
+    } finally {
+      setIsSendingEnquiry(false);
+    }
   };
 
   const scrollToSection = (id: string) => {
@@ -1298,6 +1354,13 @@ export default function PropertyDetailsPage() {
                   onChange={(e) => setEnquiryName(e.target.value)}
                   className="w-full rounded-[8px] border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] text-slate-800 placeholder:text-slate-400 outline-none focus:border-[#0084FF]"
                 />
+                <input
+                  type="email"
+                  placeholder="Email (optional)"
+                  value={enquiryEmail}
+                  onChange={(e) => setEnquiryEmail(e.target.value)}
+                  className="w-full rounded-[8px] border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] text-slate-800 placeholder:text-slate-400 outline-none focus:border-[#0084FF]"
+                />
                 <div className="flex rounded-[8px] border border-slate-200 bg-white overflow-hidden focus-within:border-[#0084FF]">
                   <select
                     value={countryCode.value}
@@ -1338,9 +1401,10 @@ export default function PropertyDetailsPage() {
                 </label>
                 <button
                   type="submit"
-                  className="w-full rounded-[8px] bg-[#0084FF] hover:bg-[#0070E0] text-white py-2.5 text-[13px] font-bold uppercase tracking-wider cursor-pointer shadow-xs transition-all"
+                  disabled={isSendingEnquiry}
+                  className="w-full rounded-[8px] bg-[#0084FF] hover:bg-[#0070E0] text-white py-2.5 text-[13px] font-bold uppercase tracking-wider cursor-pointer shadow-xs transition-all disabled:opacity-60"
                 >
-                  SEND EMAILS & SMS
+                  {isSendingEnquiry ? "SENDING ENQUIRY..." : "SEND EMAILS & SMS"}
                 </button>
               </form>
             </div>
@@ -2438,6 +2502,7 @@ export default function PropertyDetailsPage() {
         onClose={() => setIsSiteVisitOpen(false)}
         property={{
           id: property.id,
+          sellerId: property.seller?.id,
           title: property.title,
           location: property.location,
           price: property.price,
