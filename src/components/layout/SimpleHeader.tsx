@@ -9,7 +9,7 @@ import { HeaderSidebar } from "./HeaderSidebar";
 import { SIMPLE_HEADER } from "@/data/headerData";
 import { useWishlist } from "@/lib/wishlist";
 import { useAppSelector } from "@/store/hooks";
-import { cn } from "@/lib/utils";
+import { cn, useIsMounted } from "@/lib/utils";
 
 const { exploreItems: EXPLORE_ITEMS } = SIMPLE_HEADER;
 
@@ -27,15 +27,11 @@ export const SimpleHeader = ({
   isScrolled = false,
 }: SimpleHeaderProps) => {
   const { isAuthenticated, user } = useAppSelector((state) => state.auth);
-  const [isMounted, setIsMounted] = useState(false);
+  const isMounted = useIsMounted();
   const [exploreOpen, setExploreOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const exploreRef = useRef<HTMLDivElement>(null);
   const { count: wishlistCount } = useWishlist();
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!exploreOpen) return;

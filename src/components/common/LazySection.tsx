@@ -24,16 +24,13 @@ export function LazySection({
   className = "",
   skeletonType = "cards",
 }: LazySectionProps) {
-  const [isVisible, setIsVisible] = useState(false);
+  const [isVisible, setIsVisible] = useState(
+    () => typeof window !== "undefined" && !("IntersectionObserver" in window)
+  );
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // If already visible, no need to observe
-    if (isVisible) return;
-
-    // Fallback if IntersectionObserver is not available
-    if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
-      setIsVisible(true);
+    if (isVisible || typeof window === "undefined" || !("IntersectionObserver" in window)) {
       return;
     }
 

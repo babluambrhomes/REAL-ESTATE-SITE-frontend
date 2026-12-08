@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import { useIsMounted } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { createPortal } from "react-dom";
@@ -74,7 +75,23 @@ export const PostPropertyWizardModal: React.FC<WizardProps> = ({
   onClose,
   initialData,
 }) => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsMounted();
+  if (!mounted || !isOpen) return null;
+
+  return (
+    <PostPropertyWizardModalContent
+      key={`${initialData?.userType ?? ""}-${initialData?.intent ?? ""}-${initialData?.subType ?? ""}-${initialData?.mobileNumber ?? ""}`}
+      isOpen={isOpen}
+      onClose={onClose}
+      initialData={initialData}
+    />
+  );
+};
+
+const PostPropertyWizardModalContent: React.FC<WizardProps> = ({
+  onClose,
+  initialData,
+}) => {
   const [step, setStep] = useState(1);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -117,24 +134,6 @@ export const PostPropertyWizardModal: React.FC<WizardProps> = ({
   ]);
   const [selectedImage, setSelectedImage] = useState(SAMPLE_PROPERTY_IMAGES[0].url);
   const [contactPhone, setContactPhone] = useState(initialData?.mobileNumber || "");
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (initialData?.mobileNumber) {
-      setContactPhone(initialData.mobileNumber);
-    }
-    if (initialData?.subType) {
-      setPropertyType(initialData.subType);
-    }
-    if (initialData?.intent) {
-      setIntent(initialData.intent);
-    }
-  }, [initialData]);
-
-  if (!mounted || !isOpen) return null;
 
   const toggleAmenity = (item: string) => {
     setSelectedAmenities((prev) =>
@@ -254,21 +253,22 @@ export const PostPropertyWizardModal: React.FC<WizardProps> = ({
       };
 
       try {
-        const existing = JSON.parse(localStorage.getItem("roofin_user_listings") || "[]");
-        const updated = [newListing, ...existing.filter((item: any) => item.id !== createdId)];
+        const existing = JSON.parse(localStorage.getItem("roofin_user_listings") || "[]") as Array<{ id?: string }>;
+        const updated = [newListing, ...existing.filter((item) => item.id !== createdId)];
         localStorage.setItem("roofin_user_listings", JSON.stringify(updated));
       } catch {}
 
       setCreatedListingId(createdId);
       setIsSuccess(true);
       toast.success("Listing published successfully!");
-    } catch (err: any) {
-      const status = err?.response?.status;
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { status?: number; data?: { message?: string } }; message?: string };
+      const status = apiErr?.response?.status;
       const message =
         status === 401
           ? "Please sign in as a seller to publish your listing."
-          : err?.response?.data?.message ||
-            err?.message ||
+          : apiErr?.response?.data?.message ||
+            apiErr?.message ||
             "Could not publish listing. Please try again.";
       toast.error(message);
     } finally {

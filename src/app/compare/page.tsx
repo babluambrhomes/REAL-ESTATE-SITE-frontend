@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { SearchHeader } from "@/components/layout/SearchHeader";
 import { PostPropertyTopAnnouncement } from "@/components/post-property/PostPropertyTopAnnouncement";
 import { CompareHero } from "@/components/compare/CompareHero";
@@ -25,8 +25,7 @@ export default function ComparePage() {
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [isPickerModalOpen, setIsPickerModalOpen] = useState(false);
 
-  // Initial comparison pair matching screenshots (The Terraces at Max vs ATS Knightsbridge)
-  const [comparedProperties, setComparedProperties] = useState<Property[]>([
+  const defaultComparedProperties: Property[] = [
     allProperties[0] || {
       images: ["/images/properties/villa-popular-figma.jpg"],
       verifiedText: "Verified Deal",
@@ -63,13 +62,11 @@ export default function ComparePage() {
       type: "Apartment",
       beds: "4",
     },
-  ]);
+  ];
 
-  useEffect(() => {
-    if (comparedList.length > 0) {
-      setComparedProperties(comparedList);
-    }
-  }, [comparedList]);
+  const [manualComparedProperties, setManualComparedProperties] = useState<Property[] | null>(null);
+  const comparedProperties =
+    manualComparedProperties ?? (comparedList.length > 0 ? comparedList : defaultComparedProperties);
 
   const handleAddProperty = () => {
     setIsPickerModalOpen(true);
@@ -77,12 +74,13 @@ export default function ComparePage() {
 
   const handleSelectProperty = (newProp: Property) => {
     toggleCompare(newProp);
-    setComparedProperties((prev) => {
-      if (prev.some((p) => p.title === newProp.title)) return prev;
-      if (prev.length >= 3) {
-        return [...prev.slice(0, 2), newProp];
+    setManualComparedProperties((prev) => {
+      const current = prev ?? comparedProperties;
+      if (current.some((p) => p.title === newProp.title)) return current;
+      if (current.length >= 3) {
+        return [...current.slice(0, 2), newProp];
       }
-      return [...prev, newProp];
+      return [...current, newProp];
     });
     setIsCompareModalOpen(true);
   };
@@ -92,7 +90,9 @@ export default function ComparePage() {
     if (target) {
       removeCompared(target.id || target.title);
     }
-    setComparedProperties((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+    setManualComparedProperties((prev) =>
+      (prev ?? comparedProperties).filter((_, idx) => idx !== indexToRemove)
+    );
   };
 
   const handleComparePair = (pair: ComparePair) => {
@@ -132,7 +132,7 @@ export default function ComparePage() {
       beds: "4",
     };
 
-    setComparedProperties([prop1Obj, prop2Obj]);
+    setManualComparedProperties([prop1Obj, prop2Obj]);
     router.push("/compare/side-by-side");
   };
 
@@ -189,7 +189,7 @@ export default function ComparePage() {
         onRemoveProperty={handleRemoveProperty}
         onReset={() => {
           clearAll();
-          setComparedProperties([]);
+          setManualComparedProperties([]);
         }}
       />
 

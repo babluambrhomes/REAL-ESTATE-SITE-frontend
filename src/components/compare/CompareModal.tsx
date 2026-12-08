@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useIsMounted } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
@@ -34,11 +35,7 @@ export const CompareModal = ({
   onAddProperty,
   onRemoveProperty,
 }: CompareModalProps) => {
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useIsMounted();
 
   useEffect(() => {
     if (!isOpen) return;

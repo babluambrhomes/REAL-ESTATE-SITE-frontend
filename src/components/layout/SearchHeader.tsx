@@ -16,7 +16,7 @@ import {
     User,
 } from 'lucide-react'
 import { SEARCH_HEADER, LocationList } from '@/data/headerData'
-import { cn } from '@/lib/utils'
+import { cn, useIsMounted } from '@/lib/utils'
 import { useWishlist } from '@/lib/wishlist'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { setCity, setCoordinates } from '@/store/slice/locationSlice'
@@ -76,8 +76,11 @@ export const SearchHeader = ({
     const selectedCity = useAppSelector((state) => state.location.selectedCity);
     const { count: wishlistCount } = useWishlist();
 
-    const [isMounted, setIsMounted] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
+    const isMounted = useIsMounted();
+    const [searchQuery, setSearchQuery] = useState(() => {
+        if (typeof window === 'undefined') return '';
+        return new URLSearchParams(window.location.search).get('q') || '';
+    });
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [budgetOpen, setBudgetOpen] = useState(false);
     const [selectedPurpose, setSelectedPurpose] = useState<"Buy" | "Rent" | "Commercial">("Buy");
@@ -89,22 +92,39 @@ export const SearchHeader = ({
     const purposeRef = useRef<HTMLDivElement>(null);
     const cityDropdownRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        setIsMounted(true);
-    }, []);
-
     const [liveLocations] = useState<string[]>(LOCATIONS);
     const [liveTypes] = useState<string[]>(PROPERTY_TYPES);
 
-    const [filters, setFilters] = useState<FilterState>({
-        locations: [],
-        bhk: [],
-        constructionStatus: [],
-        postedBy: [],
-        propertyTypes: [],
-        amenities: [],
-        budgetMin: BUDGET_MIN,
-        budgetMax: BUDGET_MAX,
+    const [filters, setFilters] = useState<FilterState>(() => {
+        const base: FilterState = {
+            locations: [],
+            bhk: [],
+            constructionStatus: [],
+            postedBy: [],
+            propertyTypes: [],
+            amenities: [],
+            budgetMin: BUDGET_MIN,
+            budgetMax: BUDGET_MAX,
+        };
+        if (typeof window === 'undefined') return base;
+        const searchParams = new URLSearchParams(window.location.search);
+        const bhkParam = searchParams.get('bhk') || '';
+        const localityParam = searchParams.get('locality') || '';
+        const statusParam = searchParams.get('status') || '';
+        const postedByParam = searchParams.get('postedBy') || '';
+        const amenitiesParam = searchParams.get('amenities') || '';
+        const minPriceParam = searchParams.get('minPrice');
+        const maxPriceParam = searchParams.get('maxPrice');
+        return {
+            ...base,
+            locations: localityParam ? [localityParam] : base.locations,
+            bhk: bhkParam ? BHK.filter((b) => bhkParam.split(',').some((num) => b.includes(num))) : base.bhk,
+            constructionStatus: statusParam ? statusParam.split(',') : base.constructionStatus,
+            postedBy: postedByParam ? postedByParam.split(',') : base.postedBy,
+            amenities: amenitiesParam ? amenitiesParam.split(',') : base.amenities,
+            budgetMin: minPriceParam ? Number(minPriceParam) : base.budgetMin,
+            budgetMax: maxPriceParam ? Number(maxPriceParam) : base.budgetMax,
+        };
     });
 
     const toggleFilter = useCallback((key: keyof FilterState, value: string) => {
@@ -192,35 +212,6 @@ export const SearchHeader = ({
         setBudgetOpen(false);
         router.push(`/properties?${params.toString()}`);
     }, [searchQuery, selectedCity, filters, router]);
-
-    // 2-Way Sync: Sync filters state from current URL query parameters on load
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-        const searchParams = new URLSearchParams(window.location.search);
-        const qParam = searchParams.get("q") || "";
-        const bhkParam = searchParams.get("bhk") || "";
-        const localityParam = searchParams.get("locality") || "";
-        const statusParam = searchParams.get("status") || "";
-        const postedByParam = searchParams.get("postedBy") || "";
-        const amenitiesParam = searchParams.get("amenities") || "";
-        const minPriceParam = searchParams.get("minPrice");
-        const maxPriceParam = searchParams.get("maxPrice");
-
-        if (qParam) setSearchQuery(qParam);
-
-        if (bhkParam || localityParam || statusParam || postedByParam || amenitiesParam || minPriceParam || maxPriceParam) {
-            setFilters((prev) => ({
-                ...prev,
-                locations: localityParam ? [localityParam] : prev.locations,
-                bhk: bhkParam ? BHK.filter((b) => bhkParam.split(",").some((num) => b.includes(num))) : prev.bhk,
-                constructionStatus: statusParam ? statusParam.split(",") : prev.constructionStatus,
-                postedBy: postedByParam ? postedByParam.split(",") : prev.postedBy,
-                amenities: amenitiesParam ? amenitiesParam.split(",") : prev.amenities,
-                budgetMin: minPriceParam ? Number(minPriceParam) : prev.budgetMin,
-                budgetMax: maxPriceParam ? Number(maxPriceParam) : prev.budgetMax,
-            }));
-        }
-    }, [router]);
 
     // Click outside handler for dropdowns & panels
     useEffect(() => {

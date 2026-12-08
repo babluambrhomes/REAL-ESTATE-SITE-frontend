@@ -27,6 +27,7 @@ import toast from "react-hot-toast";
 export const GroupDealBanner = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formSubmitted, setFormSubmitted] = useState(false);
+  const [bookingRef, setBookingRef] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
@@ -68,6 +69,7 @@ export const GroupDealBanner = () => {
       console.warn("Could not save deal enquiry to localStorage:", err);
     }
 
+    setBookingRef(`ROOFIN-GD-${Math.floor(1000 + Math.random() * 9000)}`);
     setIsSubmitting(false);
     setFormSubmitted(true);
     toast.success("Group deal registered successfully!");
@@ -594,7 +596,7 @@ export const GroupDealBanner = () => {
                 </div>
 
                 <div className="inline-block rounded-xl bg-slate-100 px-4 py-2 text-xs font-mono font-bold text-slate-800">
-                  Booking Reference: ROOFIN-GD-{Math.floor(1000 + Math.random() * 9000)}
+                  Booking Reference: {bookingRef || "ROOFIN-GD-0000"}
                 </div>
 
                 <div className="pt-2 flex flex-col sm:flex-row gap-2">

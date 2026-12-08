@@ -16,11 +16,33 @@ interface AgentProfilePageProps {
   params: Promise<{ username: string }>;
 }
 
+interface AgentSellerData {
+  id?: string;
+  coverUrl?: string;
+  logoUrl?: string;
+  headline?: string;
+  verificationStatus?: string;
+  averageRating?: number;
+  ratingCount?: number;
+  organization?: { name?: string };
+  user?: {
+    logoUrl?: string;
+    person?: {
+      firstName?: string;
+      lastName?: string;
+      avatarUrl?: string;
+    };
+  };
+  _count?: {
+    followers?: number;
+  };
+}
+
 export default function AgentProfilePage({ params }: AgentProfilePageProps) {
   const { username } = use(params);
   const [showAnnouncement, setShowAnnouncement] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
-  const [sellerData] = useState<any>(null);
+  const [sellerData] = useState<AgentSellerData | null>(null);
 
   return (
     <div className="min-h-screen flex flex-col font-poppins bg-[#F8FAFC]">

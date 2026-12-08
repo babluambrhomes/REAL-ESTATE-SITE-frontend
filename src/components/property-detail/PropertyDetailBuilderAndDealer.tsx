@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -41,13 +41,34 @@ export const PropertyDetailBuilderAndDealer = ({
 }: PropertyDetailBuilderAndDealerProps) => {
   const user = useAppSelector((state) => state.auth.user);
 
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    phone: "",
+  const defaultUserName =
+    [user?.person?.firstName, user?.person?.lastName].filter(Boolean).join(" ") ||
+    (user as { name?: string } | null)?.name ||
+    "";
+
+  const [rawFormData, setRawFormData] = useState<{
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    message: string;
+    agreed: boolean;
+  }>({
+    name: null,
+    email: null,
+    phone: null,
     message: "I am interested in this property.",
     agreed: true,
   });
+
+  const formData = {
+    name: rawFormData.name ?? defaultUserName,
+    email: rawFormData.email ?? (user?.email || ""),
+    phone: rawFormData.phone ?? (user?.phone || ""),
+    message: rawFormData.message,
+    agreed: rawFormData.agreed,
+  };
+
+  const setFormData = (next: typeof formData) => setRawFormData(next);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Site Visit Modal State
@@ -55,19 +76,6 @@ export const PropertyDetailBuilderAndDealer = ({
   const [visitDate, setVisitDate] = useState("");
   const [visitSlot, setVisitSlot] = useState("10:00 AM - 01:00 PM");
   const [isBookingVisit, setIsBookingVisit] = useState(false);
-
-  // Pre-fill user data when available
-  useEffect(() => {
-    if (user) {
-      const fullName = [user.person?.firstName, user.person?.lastName].filter(Boolean).join(" ") || (user as any).name || "";
-      setFormData((prev) => ({
-        ...prev,
-        name: prev.name || fullName,
-        email: prev.email || user.email || "",
-        phone: prev.phone || user.phone || "",
-      }));
-    }
-  }, [user]);
 
   // Handle Enquiry Submit
   const handleSubmit = async (e: React.FormEvent) => {

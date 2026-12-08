@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
+import { useIsMounted } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -40,7 +41,13 @@ const priceTrendData = [
   { month: "Mar 23", price: 8450 },
 ];
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+interface PriceTooltipProps {
+  active?: boolean;
+  payload?: Array<{ value: number }>;
+  label?: string;
+}
+
+const CustomTooltip = ({ active, payload, label }: PriceTooltipProps) => {
   if (active && payload && payload.length) {
     return (
       <div className="rounded-xl border border-blue-200 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-xs">
@@ -56,7 +63,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 export const ListingsSidebarWidgets = () => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsMounted();
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
 
   // Modals state
@@ -105,10 +112,6 @@ export const ListingsSidebarWidgets = () => {
   const [visitSlot, setVisitSlot] = useState("Morning (10 AM - 1 PM)");
   const [isSubmittingVisit, setIsSubmittingVisit] = useState(false);
   const [visitSuccess, setVisitSuccess] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const handleBookVisitSubmit = (e: React.FormEvent) => {
     e.preventDefault();
