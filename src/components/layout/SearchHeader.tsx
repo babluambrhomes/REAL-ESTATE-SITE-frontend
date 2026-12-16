@@ -654,7 +654,7 @@ export const SearchHeader = ({
                             className="relative flex h-8.5 w-8.5 sm:h-9 sm:w-9 items-center justify-center text-white/95 hover:text-white hover:bg-white/12 rounded-full transition-colors shrink-0"
                         >
                             <Heart className="h-5 w-5 stroke-[2]" />
-                            {wishlistCount > 0 && (
+                            {isMounted && wishlistCount > 0 && (
                                 <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-red-500 text-[9.5px] font-medium text-white shadow-xs">
                                     {wishlistCount}
                                 </span>

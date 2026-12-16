@@ -7,7 +7,15 @@ import toast from "react-hot-toast";
 import { PropertyEmiCalculatorModal } from "@/components/properties/PropertyEmiCalculatorModal";
 import { propertyApi } from "@/lib/features/property/propertyApi";
 
-export const BuilderSidebarLeadForm = () => {
+interface BuilderSidebarLeadFormProps {
+  sellerId?: string;
+  builderName?: string;
+}
+
+export const BuilderSidebarLeadForm = ({
+  sellerId,
+  builderName = "ATS Infrastructure",
+}: BuilderSidebarLeadFormProps = {}) => {
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
@@ -51,7 +59,8 @@ export const BuilderSidebarLeadForm = () => {
         name: name.trim(),
         email: email.trim() || `buyer${mobile.replace(/\D/g, "").slice(-6)}@roofin.in`,
         phone: mobile.trim(),
-        message: `Builder Lead - Project: ${chosenProject}, Budget: ${budget || "Flexible"}`,
+        message: `Builder Lead (${builderName}) - Project: ${chosenProject}, Budget: ${budget || "Flexible"}`,
+        sellerId,
       });
     } catch {
       setIsSubmitting(false);

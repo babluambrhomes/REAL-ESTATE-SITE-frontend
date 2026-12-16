@@ -164,7 +164,7 @@ export const propertyApi = {
     if (isUUID(data.propertyId)) payload.propertyId = data.propertyId;
     if (isUUID(data.sellerId)) payload.sellerId = data.sellerId;
 
-    return apiClient.post("/enquiries", payload).then((res) => res.data);
+    return apiClient.post("/lead-inquiries/general", payload).then((res) => res.data);
   },
 
   // Book a site tour
@@ -193,7 +193,7 @@ export const propertyApi = {
     if (isUUID(data.propertyId)) payload.propertyId = data.propertyId;
     if (isUUID(data.sellerId)) payload.sellerId = data.sellerId;
 
-    return apiClient.post("/site-visits", payload).then((res) => res.data);
+    return apiClient.post("/lead-inquiries/site-visit", payload).then((res) => res.data);
   },
 
   // Create new property listing (Verified Seller)

@@ -2,7 +2,19 @@
 
 import { ShieldCheck, Clock, Users, Award, Mail, Globe } from "lucide-react";
 
-export const BuilderAboutDetails = () => {
+interface BuilderAboutDetailsProps {
+  name?: string;
+  about?: string | null;
+  email?: string | null;
+  website?: string | null;
+}
+
+export const BuilderAboutDetails = ({
+  name = "ReverseEXP Pvt. Ltd.",
+  about,
+  email = "Sales@Reverseexp.Com",
+  website = "https://www.Reverseexp.com",
+}: BuilderAboutDetailsProps) => {
   const highlights = [
     {
       title: "RERA Verified",
@@ -36,8 +48,9 @@ export const BuilderAboutDetails = () => {
         About
       </h3>
 
-      <p className="text-xs sm:text-[13px] text-slate-600 font-medium leading-relaxed">
-        ReverseEXP Pvt. Ltd. is A RERA-Verified Real Estate Developer Known For Quality Construction, Transparent Dealings, And Timely Project Delivery. The Company Has Delivered Multiple Residential And Commercial Projects Across Prime Locations And Continues To Build Modern Communities With A Strong Focus On Customer Satisfaction And Long-Term Value.
+      <p className="text-xs sm:text-[13px] text-slate-600 font-medium leading-relaxed whitespace-pre-line">
+        {about ||
+          `${name} is a RERA-verified real estate developer known for quality construction, transparent dealings, and timely project delivery. The company delivers residential and commercial projects across prime locations with a strong focus on customer satisfaction and long-term value.`}
       </p>
 
       {/* 4 Feature Grid Boxes (Figma 1:1: 3 cards top row, 1 card centered below) */}
@@ -90,20 +103,24 @@ export const BuilderAboutDetails = () => {
 
       {/* Contact Links */}
       <div className="flex flex-wrap items-center gap-8 pt-3 border-t border-slate-100 text-xs font-bold text-[#1865F2]">
-        <a
-          href="mailto:Sales@Reverseexp.Com"
-          className="hover:underline flex items-center gap-1.5"
-        >
-          <span>Sales@Reverseexp.Com</span>
-        </a>
-        <a
-          href="https://www.Reverseexp.com"
-          target="_blank"
-          rel="noreferrer"
-          className="hover:underline flex items-center gap-1.5"
-        >
-          <span>Www.Reverseexp.Com</span>
-        </a>
+        {email && (
+          <a
+            href={`mailto:${email}`}
+            className="hover:underline flex items-center gap-1.5"
+          >
+            <span>{email}</span>
+          </a>
+        )}
+        {website && (
+          <a
+            href={website.startsWith("http") ? website : `https://${website}`}
+            target="_blank"
+            rel="noreferrer"
+            className="hover:underline flex items-center gap-1.5"
+          >
+            <span>{website.replace(/^https?:\/\//i, "")}</span>
+          </a>
+        )}
       </div>
     </div>
   );

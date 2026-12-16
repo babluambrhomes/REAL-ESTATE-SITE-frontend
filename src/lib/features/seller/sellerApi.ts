@@ -74,6 +74,65 @@ export interface SellerProfile {
   happyClientsCount?: number;
   responseTimeMinutes?: number;
   socialLinks?: Array<{ platform: string; url: string }>;
+  verificationStatus?: string;
+  sellerStatus?: string;
+  averageRating?: number | string | null;
+  ratingCount?: number;
+  user?: {
+    id?: string;
+    email?: string;
+    phone?: string;
+    person?: {
+      firstName?: string;
+      lastName?: string;
+      avatarUrl?: string | null;
+      city?: string;
+      state?: string;
+      addressLine?: string;
+    } | null;
+  } | null;
+  _count?: {
+    properties?: number;
+    followers?: number;
+  };
+}
+
+export interface PublicSellerFaq {
+  id: string;
+  question: string;
+  answer: string;
+  displayOrder?: number;
+  isActive?: boolean;
+}
+
+export interface ListPublicSellersParams {
+  page?: number;
+  limit?: number;
+  city?: string;
+  category?: string;
+  verified?: boolean;
+  sellerType?: SellerType;
+}
+
+export function resolveSellerImageUrl(value: unknown, fallback = ""): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "null" || trimmed === "undefined" || trimmed.startsWith("blob:")) {
+    return fallback;
+  }
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("/")
+  ) {
+    return trimmed;
+  }
+  const firstSegment = trimmed.split("/")[0] || "";
+  if (firstSegment.includes(".")) {
+    return `https://${trimmed}`;
+  }
+  return `/${trimmed}`;
 }
 
 export interface BecomeSellerInput {
@@ -134,8 +193,14 @@ export const sellerApi = {
       })
       .then((res) => res.data),
 
+  listPublicSellers: (params?: ListPublicSellersParams) =>
+    apiClient.get("/sellers", { params }).then((res) => res.data),
+
   getPublicProfile: (slug: string) =>
-    apiClient.get(`/sellers/${slug}`).then((res) => res.data),
+    apiClient.get(`/sellers/${encodeURIComponent(slug)}`).then((res) => res.data),
+
+  getPublicSellerFaqs: (slug: string) =>
+    apiClient.get(`/sellers/${encodeURIComponent(slug)}/faqs`).then((res) => res.data),
 
   getKycDocuments: () =>
     apiClient.get("/sellers/kyc/documents").then((res) => res.data),

@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Minus } from "lucide-react";
+import type { PublicSellerFaq } from "@/lib/features/seller/sellerApi";
 
-export const BuilderFaqSection = () => {
+interface BuilderFaqSectionProps {
+  liveFaqs?: PublicSellerFaq[];
+}
+
+export const BuilderFaqSection = ({ liveFaqs = [] }: BuilderFaqSectionProps) => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
-  const faqs = [
+  const defaultFaqs = [
     {
       q: "What documents should I check before buying a 3 BHK property?",
       a: "Verify the RERA registration, title deed, approvals, occupancy certificate (if ready), and builder documents.",
@@ -28,6 +32,11 @@ export const BuilderFaqSection = () => {
       a: "Check construction quality, room dimensions, natural light, distance from key transit hubs, maintenance standards, and clubhouse amenities.",
     },
   ];
+
+  const faqs =
+    liveFaqs.length > 0
+      ? liveFaqs.map((item) => ({ q: item.question, a: item.answer }))
+      : defaultFaqs;
 
   const toggle = (idx: number) => {
     setOpenIndex(openIndex === idx ? null : idx);

@@ -22,11 +22,14 @@ export interface BrokerHeroSectionProps {
   avatarUrl?: string;
   isVerified?: boolean;
   followers?: number;
+  listingCount?: number;
+  viewsCount?: number;
   phone?: string;
   sellerId?: string;
   experience?: string;
   rating?: number;
   reviewCount?: number;
+  operatingIn?: string;
 }
 
 export const BrokerHeroSection = ({
@@ -35,24 +38,27 @@ export const BrokerHeroSection = ({
   avatarUrl = "/broker/jitender_figma_transparent.png",
   isVerified = true,
   followers = 2985,
+  listingCount = 500,
+  viewsCount = 132,
   phone = "+91 98765 43210",
-  sellerId,
   experience = "12+ Years",
   rating = 4.9,
-  reviewCount = 1420,
+  reviewCount = 320,
+  operatingIn = "Noida, Greater Noida, Ghaziabad",
 }: BrokerHeroSectionProps) => {
   const [isFollowing, setIsFollowing] = useState(false);
-  const [followersCount, setFollowersCount] = useState(followers);
+  const [followersDelta, setFollowersDelta] = useState(0);
   const [callbackRequested, setCallbackRequested] = useState(false);
+  const followersCount = Math.max(0, followers + followersDelta);
 
   const handleToggleFollow = () => {
     if (isFollowing) {
       setIsFollowing(false);
-      setFollowersCount((prev) => prev - 1);
+      setFollowersDelta((prev) => prev - 1);
       toast.success(`Unfollowed ${name}`);
     } else {
       setIsFollowing(true);
-      setFollowersCount((prev) => prev + 1);
+      setFollowersDelta((prev) => prev + 1);
       toast.success(`You are now following ${name}!`);
     }
   };
@@ -137,12 +143,16 @@ export const BrokerHeroSection = ({
             <div className="relative -mt-24 sm:-mt-32 shrink-0 z-20">
               <div className="relative w-[150px] h-[150px] sm:w-[185px] sm:h-[185px] drop-shadow-[0_12px_28px_rgba(24,101,242,0.18)]">
                 <Image
-                  src="/broker/jitender_full_frame_figma.png"
+                  src={avatarUrl || "/broker/jitender_full_frame_figma.png"}
                   alt={name}
                   fill
                   priority
                   unoptimized
-                  className="object-contain"
+                  className={
+                    avatarUrl && !avatarUrl.includes("jitender")
+                      ? "object-cover rounded-full border-4 border-[#1865F2] bg-white"
+                      : "object-contain"
+                  }
                   sizes="200px"
                 />
               </div>
@@ -225,11 +235,11 @@ export const BrokerHeroSection = ({
               </div>
               <div>
                 <p className="text-xs sm:text-[14px] font-bold text-[#0B132B]">Views</p>
-                <p className="text-xl sm:text-[28px] font-black text-[#1865F2] mt-0.5 tracking-tight">132</p>
+                <p className="text-xl sm:text-[28px] font-black text-[#1865F2] mt-0.5 tracking-tight">{viewsCount.toLocaleString("en-IN")}</p>
               </div>
               <div>
                 <p className="text-xs sm:text-[14px] font-bold text-[#0B132B]">Listing</p>
-                <p className="text-xl sm:text-[28px] font-black text-[#1865F2] mt-0.5 tracking-tight">500</p>
+                <p className="text-xl sm:text-[28px] font-black text-[#1865F2] mt-0.5 tracking-tight">{listingCount.toLocaleString("en-IN")}</p>
               </div>
               <div>
                 <p className="text-xs sm:text-[14px] font-bold text-[#0B132B]">Videos</p>
@@ -251,7 +261,7 @@ export const BrokerHeroSection = ({
               <div className="w-5 h-5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-center text-[#10B981] shrink-0">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" />
               </div>
-              <span>12+ Years of Experience</span>
+              <span>{experience} of Experience</span>
             </div>
 
             {/* Rating Stars & Reviews */}
@@ -263,14 +273,14 @@ export const BrokerHeroSection = ({
                 <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
                 <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
               </div>
-              <span className="font-extrabold text-[#0B132B] text-sm sm:text-[16px]">4.5/5</span>
-              <span className="text-slate-500 text-xs sm:text-[14px] font-medium">(320 Verified Reviews)</span>
+              <span className="font-extrabold text-[#0B132B] text-sm sm:text-[16px]">{rating.toFixed(1)}/5</span>
+              <span className="text-slate-500 text-xs sm:text-[14px] font-medium">({reviewCount} Verified Reviews)</span>
             </div>
 
             {/* Operating Location */}
             <div className="flex items-center justify-center sm:justify-start gap-2 text-xs sm:text-[15px] text-[#0B132B] font-bold">
               <MapPin className="w-4 h-4 text-[#1865F2] fill-[#1865F2] shrink-0" />
-              <span>Operating in: <span className="font-semibold text-slate-800">Noida, Greater Noida, Ghaziabad</span></span>
+              <span>Operating in: <span className="font-semibold text-slate-800">{operatingIn}</span></span>
             </div>
 
             {/* Action CTA Buttons: Exact Figma Solid Green Contact Broker & Outline Request Callback */}

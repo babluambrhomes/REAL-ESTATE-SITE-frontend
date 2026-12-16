@@ -6,9 +6,11 @@ import Link from "next/link";
 import { SlidersHorizontal, Heart, Share2, Eye, ArrowRight, Zap, MapPin } from "lucide-react";
 import toast from "react-hot-toast";
 import { useWishlist } from "@/lib/wishlist";
+import type { Property } from "@/types";
 
 interface ProjectItem {
   id: string;
+  slug?: string;
   title: string;
   location: string;
   units: string[];
@@ -24,7 +26,17 @@ interface ProjectItem {
   likes: number;
 }
 
-export const BuilderProjectsSection = () => {
+interface BuilderProjectsSectionProps {
+  liveProperties?: Property[];
+  isLoadedFromApi?: boolean;
+  phone?: string;
+}
+
+export const BuilderProjectsSection = ({
+  liveProperties = [],
+  isLoadedFromApi = false,
+  phone = "+91 98765 43210",
+}: BuilderProjectsSectionProps) => {
   const [activeFilter, setActiveFilter] = useState<string>("All");
   const { isSaved, toggle: toggleWishlist } = useWishlist();
 
@@ -39,7 +51,7 @@ export const BuilderProjectsSection = () => {
       images: [proj.image],
       chips: proj.units,
       verifiedText: "BUILDER VERIFIED",
-      phone: "+91 98765 43210",
+      phone,
       city: "Noida",
       type: "Apartment",
       beds: proj.units[0] || "3 BHK",
@@ -62,7 +74,7 @@ export const BuilderProjectsSection = () => {
 
   const filterTabs = ["All", "Under Construction", "Ready to move", "Upcoming"];
 
-  const projects: ProjectItem[] = [
+  const fallbackProjects: ProjectItem[] = [
     {
       id: "max-estate-1",
       title: "The Terraces at Max Estate 361",
@@ -116,6 +128,26 @@ export const BuilderProjectsSection = () => {
     },
   ];
 
+  const mappedLiveProjects: ProjectItem[] = liveProperties.map((p, idx) => ({
+    id: String(p.id ?? `proj-${idx}`),
+    slug: String(p.slug || p.id || ""),
+    title: p.title,
+    location: p.location || p.city || "Prime Location",
+    units: p.chips?.length ? p.chips.slice(0, 2) : [p.beds || "3 BHK", p.type || "Apartment"],
+    mrp: p.originalPrice || "",
+    price: p.price || "Price on Request",
+    discount: p.discount || "",
+    description: p.description || `${p.title} at ${p.location || p.city || "prime location"}`,
+    image: p.images?.[0] || "/builders/builder_cover_modern_building.jpg",
+    status: "Ready to Move",
+    statusColor: "text-[#10B981] border-[#10B981]",
+    imagePosition: idx % 2 === 0 ? "left" : "right",
+    badgeType: idx % 2 === 0 ? "zap" : "star",
+    likes: 0,
+  }));
+
+  const projects = isLoadedFromApi ? mappedLiveProjects : fallbackProjects;
+
   const filteredProjects =
     activeFilter === "All"
       ? projects
@@ -130,7 +162,7 @@ export const BuilderProjectsSection = () => {
       {/* 1. Header & Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <h2 className="text-lg sm:text-xl font-black text-[#0B132B] tracking-tight">
-          Our Projects<span className="text-[#1865F2] font-black">(25)</span>
+          Our Projects<span className="text-[#1865F2] font-black">({projects.length})</span>
         </h2>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -180,6 +212,7 @@ export const BuilderProjectsSection = () => {
                   src={proj.image}
                   alt={proj.title}
                   fill
+                  unoptimized
                   className="object-cover group-hover:scale-105 transition-transform duration-500 rounded-[16px]"
                   sizes="(max-width: 768px) 100vw, 270px"
                 />
@@ -298,7 +331,7 @@ export const BuilderProjectsSection = () => {
                   </div>
 
                   <Link
-                    href={`/properties/${encodeURIComponent(proj.title)}`}
+                    href={`/properties/${encodeURIComponent(proj.slug || proj.id || proj.title)}`}
                     className="px-4 py-1.5 bg-[#1865F2] hover:bg-[#1250C4] text-white text-xs font-bold rounded-lg flex items-center gap-2 shadow-[0_3px_10px_rgba(24,101,242,0.3)] transition-all cursor-pointer"
                   >
                     <span className="w-4 h-4 rounded-full bg-[#10B981] text-white flex items-center justify-center text-[10px] font-black">
