@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Swiper as SwiperType } from "swiper";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
+import { useSearchSuggestionsQuery } from "@/lib/features/property/propertyHooks";
 
 const CITIES = [
   {
@@ -49,6 +50,39 @@ const CITIES = [
 
 export const TopCities = () => {
   const swiperRef = useRef<SwiperType | null>(null);
+  const { data: suggestionsRes } = useSearchSuggestionsQuery();
+
+  const cities = useMemo(() => {
+    const liveCities = suggestionsRes?.data?.cities ?? [];
+    if (liveCities.length === 0) return CITIES;
+
+    const byName = new Map(
+      liveCities.map((c) => [c.city.trim().toLowerCase(), c.count])
+    );
+
+    const updated = CITIES.map((item) => {
+      const liveCount = byName.get(item.name.toLowerCase());
+      return liveCount !== undefined
+        ? {
+            ...item,
+            count: `${liveCount.toLocaleString("en-IN")} ${liveCount === 1 ? "Property" : "Properties"}`,
+          }
+        : item;
+    });
+
+    const knownNames = new Set(CITIES.map((c) => c.name.toLowerCase()));
+    const extras = liveCities
+      .filter((c) => c.city && !knownNames.has(c.city.trim().toLowerCase()))
+      .slice(0, 4)
+      .map((c, idx) => ({
+        name: c.city,
+        count: `${c.count.toLocaleString("en-IN")} ${c.count === 1 ? "Property" : "Properties"}`,
+        image: CITIES[idx % CITIES.length].image,
+        href: `/properties?city=${encodeURIComponent(c.city.toLowerCase().replace(/\s+/g, "-"))}`,
+      }));
+
+    return [...updated, ...extras];
+  }, [suggestionsRes]);
 
   return (
     <section className="relative mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-6 sm:py-8">
@@ -115,7 +149,7 @@ export const TopCities = () => {
           }}
           className="!pb-7 !pt-2 !px-2 -mx-2"
         >
-          {CITIES.map((city) => (
+          {cities.map((city) => (
             <SwiperSlide key={city.name} className="!h-auto">
               <Link
                 href={city.href}

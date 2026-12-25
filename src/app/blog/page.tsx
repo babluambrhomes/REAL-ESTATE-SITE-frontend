@@ -3,19 +3,22 @@
 import { useState, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   Search,
   Calendar,
   Clock,
   ArrowRight,
-  Sparkles,
   BookOpen,
   Share2,
-  X,
-  TrendingUp,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { ALL_ARTICLES } from "@/data/blogs";
+import {
+  sellerApi,
+  resolveSellerImageUrl,
+  type PublicBlogPost,
+} from "@/lib/features/seller/sellerApi";
 
 const CATEGORIES = [
   "All",
@@ -25,21 +28,75 @@ const CATEGORIES = [
   "Selling Tips",
 ];
 
+function mapApiPostToArticle(post: PublicBlogPost, idx: number) {
+  const plainText = (post.content || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const wordCount = plainText ? plainText.split(" ").length : 120;
+  const mins = Math.max(2, Math.round(wordCount / 180));
+  const rawCategory = post.metaKeywords || post.tags?.[0] || "Market Trends";
+  const dateSource = post.publishedAt || post.createdAt;
+  const formattedDate = dateSource
+    ? new Date(dateSource).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "Recent";
+
+  return {
+    id: post.id || idx + 1000,
+    slug: post.slug || post.id,
+    category: rawCategory,
+    title: post.title,
+    subtitle: post.excerpt || post.metaDescription || plainText.slice(0, 150),
+    readTime: `${mins} min read`,
+    date: formattedDate,
+    image:
+      resolveSellerImageUrl(post.coverUrl || post.coverImage || post.images?.[0], "") ||
+      "/images/blogs/blog_banner_invest.png",
+    author: post.seller?.name || "Roofin Seller Desk",
+    description: post.content || post.excerpt || "",
+  };
+}
+
 export default function BlogsPage() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
 
+  const { data: apiPosts = [] } = useQuery({
+    queryKey: ["public-blog-posts"],
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listPublicBlogPosts({ limit: 30 });
+        const raw = res?.data;
+        const list: PublicBlogPost[] = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.data)
+            ? raw.data
+            : [];
+        return list.map(mapApiPostToArticle);
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const combinedArticles = useMemo(
+    () => (apiPosts.length > 0 ? [...apiPosts, ...ALL_ARTICLES] : ALL_ARTICLES),
+    [apiPosts]
+  );
 
   const filteredArticles = useMemo(() => {
-    return ALL_ARTICLES.filter((article) => {
+    return combinedArticles.filter((article) => {
       const matchesCat =
-        selectedCategory === "All" || article.category === selectedCategory;
+        selectedCategory === "All" ||
+        article.category.toLowerCase() === selectedCategory.toLowerCase();
       const matchesSearch =
         article.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         article.subtitle.toLowerCase().includes(searchQuery.toLowerCase());
       return matchesCat && matchesSearch;
     });
-  }, [selectedCategory, searchQuery]);
+  }, [combinedArticles, selectedCategory, searchQuery]);
 
   
 
@@ -180,7 +237,17 @@ export default function BlogsPage() {
 
                     <button
                       type="button"
-                      
+                      onClick={async () => {
+                        const shareUrl = `${window.location.origin}/blog/${article.slug}`;
+                        try {
+                          if (navigator.clipboard) {
+                            await navigator.clipboard.writeText(shareUrl);
+                            toast.success("Article link copied!");
+                          }
+                        } catch {
+                          toast.error("Could not copy link");
+                        }
+                      }}
                       aria-label="Share article"
                       className="h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                     >

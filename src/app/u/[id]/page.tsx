@@ -1,48 +1,43 @@
 "use client";
 
 import { useState, useMemo, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   Heart,
   Calendar,
   MessageSquare,
   Building2,
   Settings,
-  User,
   Mail,
   Phone,
   MapPin,
-  CheckCircle2,
   Clock,
   Share2,
   Plus,
-  Star,
   PhoneCall,
   ArrowRight,
   Trash2,
   ExternalLink,
-  ShieldCheck,
   Edit3,
-  X,
-  SlidersHorizontal,
   BadgeCheck,
-  AlertCircle,
   Eye,
   Check,
   MessageCircle,
   Copy,
   Ticket,
-  Gift,
 } from "lucide-react";
-import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import { SearchHeader } from "@/components/layout/SearchHeader";
 import { PropertyCard } from "@/components/card/PropertyCard";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { updateUser } from "@/store/slice/authSlice";
 import { userApi } from "@/lib/features/user/userApi";
+import { crmApi, type ApiEnquiry } from "@/lib/features/crm/crmApi";
+import { propertyApi, type ApiProperty } from "@/lib/features/property/propertyApi";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 import { useWishlist, getSavedPropertiesData } from "@/lib/wishlist";
 import { properties, fastSellingProperties, handpickedProperties } from "@/data/properties";
 import type { Property } from "@/types";
@@ -125,13 +120,13 @@ function formatDateToReadable(dateStr: string): string {
 
 export default function UserProfilePage() {
   const params = useParams();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
   const userId = params?.id as string;
 
   const { user: currentUser, isAuthenticated } = useAppSelector((state) => state.auth);
-  const { savedIds, count: wishlistCount, clearAll: clearWishlist } = useWishlist();
+  const { savedIds, clearAll: clearWishlist } = useWishlist();
 
   const isMounted = useSyncExternalStore(
     () => () => {},
@@ -155,8 +150,6 @@ export default function UserProfilePage() {
   const [selectedTab, setSelectedTab] = useState<ActiveTabType | null>(null);
   const activeTab: ActiveTabType = selectedTab ?? validTabParam ?? "saved";
   const setActiveTab = (next: ActiveTabType) => setSelectedTab(next);
-
-  const [isEditingProfile, setIsEditingProfile] = useState(false);
 
   // Profile Edit Form State
   const [profileForm, setProfileForm] = useState(() => {
@@ -224,55 +217,146 @@ export default function UserProfilePage() {
     ? currentUser.person.avatarUrl
     : "/broker/jitender_singh_figma.jpg";
 
+  const { data: apiWishlistProps = [] } = useQuery<Property[]>({
+    queryKey: ["buyer-wishlist", currentUser?.id ?? ""],
+    enabled: isMounted && isAuthenticated && isSelf,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await propertyApi.getWishlist({ limit: 50 });
+        const raw = res?.data;
+        const list = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+        return (list as ApiProperty[]).map(mapApiPropertyToUi);
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const { data: apiLeadInquiries = [] } = useQuery<ApiEnquiry[]>({
+    queryKey: ["buyer-lead-inquiries", currentUser?.id ?? ""],
+    enabled: isMounted && isAuthenticated && isSelf,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await crmApi.getMyLeadInquiries({ limit: 50 });
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const { data: apiMyListings = [] } = useQuery<UserListingItem[]>({
+    queryKey: ["buyer-my-listings", currentUser?.id ?? ""],
+    enabled: isMounted && isAuthenticated && isSelf,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await propertyApi.getMyProperties({ limit: 50 });
+        const raw = res?.data;
+        const list: ApiProperty[] = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.data)
+            ? raw.data
+            : [];
+        return list.map((item) => {
+          const mapped = mapApiPropertyToUi(item);
+          return {
+            id: item.id,
+            title: item.title,
+            location: mapped.location,
+            price: mapped.price,
+            beds: mapped.beds,
+            image: mapped.images[0] || "/images/properties/villa-popular-figma.jpg",
+            status:
+              item.isVerified || item.propertyStatus === "AVAILABLE"
+                ? "Active"
+                : item.propertyStatus === "DRAFT"
+                  ? "Draft"
+                  : "Pending Verification",
+            views: item.viewsCount || 0,
+            leads: item.likesCount || 0,
+            dateAdded: item.createdAt
+              ? new Date(item.createdAt).toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })
+              : "Recent",
+          };
+        });
+      } catch {
+        return [];
+      }
+    },
+  });
+
   // 1. Resolve Saved Properties Data
   const savedPropertiesList = useMemo<Property[]>(() => {
-    if (savedIds.length === 0) return [];
-
-    const idMap = new Map<string, Property>();
-    properties.forEach((p) => {
-      if (p.id) idMap.set(String(p.id), p);
-    });
-    fastSellingProperties.forEach((p) => {
-      if (p.id && !idMap.has(String(p.id))) idMap.set(String(p.id), p);
-    });
-    handpickedProperties.forEach((p) => {
-      if (p.id && !idMap.has(String(p.id))) idMap.set(String(p.id), p);
-    });
-
-    const cached = getSavedPropertiesData();
-    Object.entries(cached).forEach(([id, p]) => {
-      if (!idMap.has(id)) idMap.set(id, p);
-    });
-
-    const list: Property[] = [];
-    savedIds.forEach((id) => {
-      const found = idMap.get(String(id));
-      if (found) {
-        list.push(found);
-      } else {
-        list.push({
-          id,
-          title: "NBCC Aspire Silicon City",
-          location: "Sector 76, Noida",
-          city: "Noida",
-          type: "Apartment",
-          beds: "3 BHK",
-          price: "₹1.25* Cr",
-          verifiedText: "VERIFIED DEAL",
-          images: [
-            "https://images.unsplash.com/photo-1613977257363-707ba9348227?auto=format&fit=crop&w=1000&q=80",
-          ],
-          chips: ["2, 3 & 4 BHK Apartments"],
-          phone: "+91 9876543210",
-        });
+    const seen = new Set<string>();
+    const combined: Property[] = [];
+    for (const apiItem of apiWishlistProps) {
+      const key = String(apiItem.id || apiItem.title);
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push(apiItem);
       }
-    });
+    }
 
-    return list;
-  }, [savedIds]);
+    if (savedIds.length > 0) {
+      const idMap = new Map<string, Property>();
+      properties.forEach((p) => {
+        if (p.id) idMap.set(String(p.id), p);
+      });
+      fastSellingProperties.forEach((p) => {
+        if (p.id && !idMap.has(String(p.id))) idMap.set(String(p.id), p);
+      });
+      handpickedProperties.forEach((p) => {
+        if (p.id && !idMap.has(String(p.id))) idMap.set(String(p.id), p);
+      });
+
+      const cached = getSavedPropertiesData();
+      Object.entries(cached).forEach(([id, p]) => {
+        if (!idMap.has(id)) idMap.set(id, p);
+      });
+
+      savedIds.forEach((id) => {
+        if (seen.has(String(id))) return;
+        seen.add(String(id));
+        const found = idMap.get(String(id));
+        if (found) {
+          combined.push(found);
+        } else {
+          combined.push({
+            id,
+            title: "NBCC Aspire Silicon City",
+            location: "Sector 76, Noida",
+            city: "Noida",
+            type: "Apartment",
+            beds: "3 BHK",
+            price: "₹1.25* Cr",
+            verifiedText: "VERIFIED DEAL",
+            images: [
+              "https://images.unsplash.com/photo-1613977257363-707ba9348227?auto=format&fit=crop&w=1000&q=80",
+            ],
+            chips: ["2, 3 & 4 BHK Apartments"],
+            phone: "+91 9876543210",
+          });
+        }
+      });
+    }
+
+    return combined;
+  }, [apiWishlistProps, savedIds]);
+
+  const wishlistCount = savedPropertiesList.length;
 
   // 2. Booked Site Visits State
-  const [siteVisits, setSiteVisits] = useState<SiteVisitItem[]>(() => {
+  const [localSiteVisits, setSiteVisits] = useState<SiteVisitItem[]>(() => {
     if (typeof window === "undefined") return [];
     try {
       const rawVisits = localStorage.getItem("roofin_site_visits");
@@ -297,7 +381,7 @@ export default function UserProfilePage() {
   });
 
   // 3. Submitted Enquiries State
-  const [enquiries, setEnquiries] = useState<EnquiryItem[]>(() => {
+  const [localEnquiries, setEnquiries] = useState<EnquiryItem[]>(() => {
     if (typeof window === "undefined") return [];
     try {
       const storedEnquiries = JSON.parse(localStorage.getItem("roofin_enquiries") || "[]") as Array<Record<string, string>>;
@@ -341,7 +425,7 @@ export default function UserProfilePage() {
   });
 
   // 4. User Listed Properties State (for Seller / Owner flow)
-  const [myListings, setMyListings] = useState<UserListingItem[]>(() => {
+  const [localListings, setMyListings] = useState<UserListingItem[]>(() => {
     if (typeof window === "undefined") return [];
     try {
       const storedListings = JSON.parse(localStorage.getItem("roofin_user_listings") || "[]");
@@ -349,6 +433,77 @@ export default function UserProfilePage() {
     } catch {}
     return [];
   });
+
+  const siteVisits = useMemo<SiteVisitItem[]>(() => {
+    const serverVisits: SiteVisitItem[] = apiLeadInquiries
+      .filter((item) => item.type === "SITE_VISIT" || Boolean(item.visitDate))
+      .map((item) => {
+        const statusUpper = String(item.status || "").toUpperCase();
+        const mappedStatus: SiteVisitItem["status"] =
+          statusUpper === "CANCELLED"
+            ? "Cancelled"
+            : statusUpper === "CONVERTED"
+              ? "Completed"
+              : statusUpper === "SITE_VISIT" || statusUpper === "CONTACTED"
+                ? "Confirmed"
+                : "Pending";
+        const startStr = item.startTime
+          ? new Date(item.startTime).toLocaleTimeString("en-IN", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "10:00 AM";
+        return {
+          id: item.id,
+          propertyTitle: item.property?.title || "Property Site Visit",
+          propertyLocation: item.property?.city || "Location listed",
+          propertyImage: "/images/properties/terraces-max-estate-clean.png",
+          visitDate: item.visitDate
+            ? formatDateToReadable(item.visitDate)
+            : formatDateToReadable(item.createdAt),
+          timeSlot: startStr,
+          advisorName: item.seller?.name || "Roofin Advisor",
+          advisorPhone: item.phone || "",
+          status: mappedStatus,
+          meetingPoint: item.message || "Property Gate / Sales Lounge",
+        };
+      });
+    const seen = new Set(serverVisits.map((v) => v.id));
+    return [...serverVisits, ...localSiteVisits.filter((v) => !seen.has(v.id))];
+  }, [apiLeadInquiries, localSiteVisits]);
+
+  const enquiries = useMemo<EnquiryItem[]>(() => {
+    const serverEnqs: EnquiryItem[] = apiLeadInquiries
+      .filter((item) => item.type !== "SITE_VISIT" && !item.visitDate)
+      .map((item) => {
+        const statusUpper = String(item.status || "").toUpperCase();
+        const mappedStatus: EnquiryItem["status"] =
+          statusUpper === "CONVERTED"
+            ? "Completed"
+            : statusUpper === "CONTACTED"
+              ? "Callback Scheduled"
+              : "Dealer Assigned";
+        return {
+          id: item.id,
+          propertyTitle: item.property?.title || "Property Enquiry",
+          propertyLocation: item.property?.city || "",
+          dealerName: item.seller?.name || "Seller Desk",
+          date: item.createdAt
+            ? new Date(item.createdAt).toLocaleDateString("en-IN")
+            : "",
+          message: item.message || "Requested property details",
+          status: mappedStatus,
+          propertyId: item.property?.slug || item.property?.id || "",
+        };
+      });
+    const seen = new Set(serverEnqs.map((e) => e.id));
+    return [...serverEnqs, ...localEnquiries.filter((e) => !seen.has(e.id))];
+  }, [apiLeadInquiries, localEnquiries]);
+
+  const myListings = useMemo<UserListingItem[]>(() => {
+    const seen = new Set(apiMyListings.map((l) => l.id));
+    return [...apiMyListings, ...localListings.filter((l) => !seen.has(l.id))];
+  }, [apiMyListings, localListings]);
 
   const handleShareProfile = () => {
     if (typeof window !== "undefined") {
@@ -399,7 +554,6 @@ export default function UserProfilePage() {
         })
       );
     } catch {}
-    setIsEditingProfile(false);
     toast.success("Profile information and preferences updated!");
   };
 
@@ -427,7 +581,16 @@ export default function UserProfilePage() {
     toast.success("Listing removed from your account");
   };
 
-  const handleCancelVisit = (id: string) => {
+  const handleCancelVisit = async (id: string) => {
+    if (propertyApi.isUUID(id)) {
+      try {
+        await crmApi.cancelMyLeadInquiry(id, "Cancelled by buyer");
+        await queryClient.invalidateQueries({ queryKey: ["buyer-lead-inquiries"] });
+      } catch {
+        toast.error("Could not cancel site visit on server.");
+        return;
+      }
+    }
     setSiteVisits((prev) => {
       const updated = prev.map((v) => (v.id === id ? { ...v, status: "Cancelled" as const } : v));
       try {
@@ -438,7 +601,7 @@ export default function UserProfilePage() {
     toast.success("Site visit booking cancelled.");
   };
 
-  const handleConfirmReschedule = () => {
+  const handleConfirmReschedule = async () => {
     if (!reschedulingVisit) return;
     if (!rescheduleDate) {
       toast.error("Please select a new date");
@@ -461,6 +624,27 @@ export default function UserProfilePage() {
     }
 
     const formattedDate = formatDateToReadable(rescheduleDate);
+
+    if (propertyApi.isUUID(reschedulingVisit.id)) {
+      const slotStartMatch = rescheduleSlot.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+      let startHour = slotStartMatch ? parseInt(slotStartMatch[1], 10) : 10;
+      const startMin = slotStartMatch?.[2] || "00";
+      const meridiem = slotStartMatch?.[3]?.toUpperCase();
+      if (meridiem === "PM" && startHour < 12) startHour += 12;
+      if (meridiem === "AM" && startHour === 12) startHour = 0;
+      const startTime24 = `${String(startHour).padStart(2, "0")}:${startMin}`;
+      try {
+        await crmApi.rescheduleMyLeadInquiry(reschedulingVisit.id, {
+          visitDate: rescheduleDate,
+          startTime: startTime24,
+          comment: `Rescheduled by buyer (${rescheduleSlot})`,
+        });
+        await queryClient.invalidateQueries({ queryKey: ["buyer-lead-inquiries"] });
+      } catch {
+        toast.error("Could not reschedule site visit on server.");
+        return;
+      }
+    }
 
     setSiteVisits((prev) => {
       const updated = prev.map((v) =>

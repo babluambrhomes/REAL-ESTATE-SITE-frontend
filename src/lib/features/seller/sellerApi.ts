@@ -153,9 +153,69 @@ export interface BecomeSellerInput {
   addressLine?: string;
 }
 
+export interface PublicBlogPost {
+  id: string;
+  title: string;
+  slug: string;
+  content?: string;
+  excerpt?: string | null;
+  coverUrl?: string | null;
+  coverImage?: string | null;
+  images?: string[];
+  tags?: string[];
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  metaKeywords?: string | null;
+  createdAt?: string;
+  publishedAt?: string;
+  seller?: {
+    id?: string;
+    name?: string;
+    slug?: string;
+    logoUrl?: string | null;
+  } | null;
+}
+
+export interface HappyCustomerItem {
+  id: string;
+  name?: string;
+  customerName?: string;
+  review?: string;
+  testimonial?: string;
+  message?: string;
+  rating?: number;
+  location?: string;
+  propertyTitle?: string;
+  imageUrl?: string | null;
+  avatarUrl?: string | null;
+}
+
+export interface PublicPlatformFaq {
+  id: string;
+  question: string;
+  answer: string;
+  category?: string;
+}
+
 export const sellerApi = {
   getCategories: () =>
-    apiClient.get("/sellers/categories").then((res) => res.data),
+    apiClient.get("/seller-categories").then((res) => res.data),
+
+  listPublicFaqs: () =>
+    apiClient.get("/faqs").then((res) => res.data),
+
+  listHappyCustomers: (params?: { page?: number; limit?: number }) =>
+    apiClient.get("/happy-customers", { params }).then((res) => res.data),
+
+  listPublicBlogPosts: (params?: {
+    page?: number;
+    limit?: number;
+    seller?: string;
+    search?: string;
+  }) => apiClient.get("/blog-posts", { params }).then((res) => res.data),
+
+  getPublicBlogPost: (blogSlug: string) =>
+    apiClient.get(`/blog-posts/${encodeURIComponent(blogSlug)}`).then((res) => res.data),
 
   getOnboardMeta: (sellerType: SellerType) =>
     apiClient

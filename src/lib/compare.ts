@@ -98,6 +98,23 @@ export function clearAllCompared(): void {
   } catch {}
 }
 
+export function setComparedProperties(properties: Property[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    const sliced = properties.slice(0, MAX_COMPARE_LIMIT);
+    const ids: string[] = [];
+    const dataMap: Record<string, Property> = {};
+    for (const prop of sliced) {
+      const strId = String(prop.id || prop.title);
+      ids.push(strId);
+      dataMap[strId] = { ...prop, id: strId };
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+    localStorage.setItem(DATA_KEY, JSON.stringify(dataMap));
+    window.dispatchEvent(new Event(EVENT_NAME));
+  } catch {}
+}
+
 function subscribeCompareStore(callback: () => void) {
   window.addEventListener(EVENT_NAME, callback);
   window.addEventListener("storage", callback);

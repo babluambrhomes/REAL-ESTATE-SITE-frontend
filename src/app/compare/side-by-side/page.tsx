@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { propertyApi } from "@/lib/features/property/propertyApi";
 
 interface CompareSlotProperty {
   title: string;
@@ -61,40 +63,66 @@ export default function CompareSideBySidePage() {
 
   const { comparedList, toggle } = useCompare();
 
+  const uuidCompareItems = useMemo(
+    () =>
+      comparedList
+        .filter((p) => typeof p.id === "string" && propertyApi.isUUID(p.id))
+        .slice(0, 3)
+        .map((p) => {
+          const firstVar = p.variants?.[0] as { id?: string } | undefined;
+          return {
+            propertyId: String(p.id),
+            ...(firstVar?.id && propertyApi.isUUID(firstVar.id) ? { variantId: firstVar.id } : {}),
+          };
+        }),
+    [comparedList]
+  );
+
+  const { data: compareMatrix = [] } = useQuery<Array<Record<string, unknown>>>({
+    queryKey: ["compare-properties", uuidCompareItems],
+    enabled: uuidCompareItems.length >= 2,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await propertyApi.compareProperties(uuidCompareItems);
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.properties)) return raw.properties;
+        return [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
   const [manualProp1, setManualProp1] = useState<CompareSlotProperty | null>(null);
   const [manualProp2, setManualProp2] = useState<CompareSlotProperty | null>(null);
 
+  const mapComparedToSlot = (item: Property | undefined, apiItem: Record<string, unknown> | undefined, fallback: CompareSlotProperty): CompareSlotProperty => {
+    if (!item && !apiItem) return fallback;
+    const propTitle = (apiItem?.title as string) || item?.title || fallback.title;
+    const propCity = (apiItem?.city as string) || item?.city;
+    const propLoc = item?.location || propCity || fallback.location;
+    return {
+      title: propTitle,
+      location: propLoc,
+      status: item?.verifiedText || "Ready To Move",
+      image: item?.images?.[0] || fallback.image,
+      beds: item?.beds || fallback.beds,
+      type: (apiItem?.propertyType as string) || item?.type || fallback.type,
+      area: item?.area || fallback.area,
+      floor: item?.floor || fallback.floor,
+      builder: item?.dealerName || fallback.builder,
+    };
+  };
+
   const prop1: CompareSlotProperty =
     manualProp1 ??
-    (comparedList.length >= 1
-      ? {
-          title: comparedList[0].title,
-          location: comparedList[0].location,
-          status: "Ready To Move",
-          image: comparedList[0].images?.[0] || "/images/properties/villa-popular-figma.jpg",
-          beds: comparedList[0].beds || "3 BHK",
-          type: comparedList[0].type || "Apartment",
-          area: "1,850 sq.ft",
-          floor: "5th Floor",
-          builder: "Roofin Verified",
-        }
-      : DEFAULT_PROP1);
+    mapComparedToSlot(comparedList[0], compareMatrix[0], DEFAULT_PROP1);
 
   const prop2: CompareSlotProperty =
     manualProp2 ??
-    (comparedList.length >= 2
-      ? {
-          title: comparedList[1].title,
-          location: comparedList[1].location,
-          status: "Ready To Move",
-          image: comparedList[1].images?.[0] || "/images/properties/tower-popular-figma.jpg",
-          beds: comparedList[1].beds || "4 BHK",
-          type: comparedList[1].type || "Apartment",
-          area: "2,400 sq.ft",
-          floor: "8th Floor",
-          builder: "Roofin Verified",
-        }
-      : DEFAULT_PROP2);
+    mapComparedToSlot(comparedList[1], compareMatrix[1], DEFAULT_PROP2);
 
   const [targetSlot, setTargetSlot] = useState<number>(1);
 

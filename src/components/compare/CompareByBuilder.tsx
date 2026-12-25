@@ -1,8 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import { Check, MapPin } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  resolveSellerImageUrl,
+  sellerApi,
+  type SellerProfile,
+} from "@/lib/features/seller/sellerApi";
 
 interface BuilderItem {
   id: string;
@@ -18,38 +24,68 @@ interface CompareByBuilderProps {
 export const CompareByBuilder = ({ onSelectBuilder }: CompareByBuilderProps) => {
   const [selectedId, setSelectedId] = useState<string>("dlf-1");
 
-  const builders: BuilderItem[] = [
-    {
-      id: "dlf-1",
-      name: "DLF Building India",
-      location: "Delhi NCR",
-      logoSrc: "/compare/dlf_logo.png",
+  const { data: liveBuilders = [] } = useQuery<SellerProfile[]>({
+    queryKey: ["public-sellers", "compare-builders"],
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listPublicSellers({
+          sellerType: "ORGANIZATION",
+          limit: 5,
+        });
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
     },
-    {
-      id: "dlf-2",
-      name: "DLF Building India",
-      location: "Delhi NCR",
-      logoSrc: "/compare/dlf_logo.png",
-    },
-    {
-      id: "dlf-3",
-      name: "DLF Building India",
-      location: "Delhi NCR",
-      logoSrc: "/compare/dlf_logo.png",
-    },
-    {
-      id: "dlf-4",
-      name: "DLF Building India",
-      location: "Delhi NCR",
-      logoSrc: "/compare/dlf_logo.png",
-    },
-    {
-      id: "dlf-5",
-      name: "DLF Building India",
-      location: "Delhi NCR",
-      logoSrc: "/compare/dlf_logo.png",
-    },
-  ];
+  });
+
+  const builders: BuilderItem[] = useMemo(() => {
+    if (liveBuilders.length > 0) {
+      return liveBuilders.slice(0, 5).map((b) => ({
+        id: b.id,
+        name: b.organization?.name || b.name || "Verified Builder",
+        location: b.city || b.state || "Delhi NCR",
+        logoSrc: resolveSellerImageUrl(b.logoUrl, "/compare/dlf_logo.png"),
+      }));
+    }
+    return [
+      {
+        id: "dlf-1",
+        name: "DLF Building India",
+        location: "Delhi NCR",
+        logoSrc: "/compare/dlf_logo.png",
+      },
+      {
+        id: "dlf-2",
+        name: "DLF Building India",
+        location: "Delhi NCR",
+        logoSrc: "/compare/dlf_logo.png",
+      },
+      {
+        id: "dlf-3",
+        name: "DLF Building India",
+        location: "Delhi NCR",
+        logoSrc: "/compare/dlf_logo.png",
+      },
+      {
+        id: "dlf-4",
+        name: "DLF Building India",
+        location: "Delhi NCR",
+        logoSrc: "/compare/dlf_logo.png",
+      },
+      {
+        id: "dlf-5",
+        name: "DLF Building India",
+        location: "Delhi NCR",
+        logoSrc: "/compare/dlf_logo.png",
+      },
+    ];
+  }, [liveBuilders]);
 
   return (
     <section className="w-full max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-8 font-poppins">

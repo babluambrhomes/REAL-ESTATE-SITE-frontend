@@ -18,6 +18,7 @@ import {
   resolveSellerImageUrl,
   type SellerProfile,
   type PublicSellerFaq,
+  type PublicBlogPost,
 } from "@/lib/features/seller/sellerApi";
 import { propertyApi, type ApiProperty } from "@/lib/features/property/propertyApi";
 import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
@@ -78,6 +79,26 @@ export default function AgentProfilePage({ params }: AgentProfilePageProps) {
       try {
         const res = await sellerApi.getPublicSellerFaqs(decodedSlug);
         return extractSellerFaqs(res).filter((f) => f.isActive !== false);
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const { data: sellerBlogPosts = [] } = useQuery<PublicBlogPost[]>({
+    queryKey: ["public-seller-blogs", decodedSlug],
+    enabled: Boolean(decodedSlug),
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listPublicBlogPosts({
+          seller: sellerData?.slug || decodedSlug,
+          limit: 20,
+        });
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
       } catch {
         return [];
       }
@@ -224,7 +245,7 @@ export default function AgentProfilePage({ params }: AgentProfilePageProps) {
                     sellerPhone={resolvedPhone}
                   />
                   <div className="pt-3 border-t border-slate-100">
-                    <BrokerRecentPosts />
+                    <BrokerRecentPosts livePosts={sellerBlogPosts} />
                   </div>
                 </>
               )}
@@ -247,7 +268,9 @@ export default function AgentProfilePage({ params }: AgentProfilePageProps) {
                   slug={sellerData?.slug || decodedSlug}
                 />
               )}
-              {activeTab === "post" && <BrokerRecentPosts isFullGrid={true} />}
+              {activeTab === "post" && (
+                <BrokerRecentPosts isFullGrid={true} livePosts={sellerBlogPosts} />
+              )}
             </div>
 
           </div>

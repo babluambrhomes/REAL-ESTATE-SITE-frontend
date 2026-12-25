@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,6 +17,11 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { ALL_ARTICLES } from "@/data/blogs";
+import {
+  sellerApi,
+  resolveSellerImageUrl,
+  type PublicBlogPost,
+} from "@/lib/features/seller/sellerApi";
 
 function toSlug(value: string) {
   return value
@@ -28,23 +34,77 @@ export default function BlogDetails() {
   const params = useParams<{ name: string }>();
   const rawParam = typeof params?.name === "string" ? params.name : "";
 
-  const article = useMemo(() => {
-    let decoded = rawParam;
+  const decodedSlug = useMemo(() => {
     try {
-      decoded = decodeURIComponent(rawParam);
-    } catch { }
+      return decodeURIComponent(rawParam);
+    } catch {
+      return rawParam;
+    }
+  }, [rawParam]);
 
-    const normalized = toSlug(decoded);
-
+  const staticMatch = useMemo(() => {
+    const normalized = toSlug(decodedSlug);
     return (
       ALL_ARTICLES.find(
         (item) =>
-          item.slug === decoded ||
+          item.slug === decodedSlug ||
           item.slug === normalized ||
           toSlug(item.title) === normalized
       ) || null
     );
-  }, [rawParam]);
+  }, [decodedSlug]);
+
+  const { data: livePost = null } = useQuery<PublicBlogPost | null>({
+    queryKey: ["public-blog-post", decodedSlug],
+    enabled: Boolean(decodedSlug) && !staticMatch,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.getPublicBlogPost(decodedSlug);
+        const raw = res?.data;
+        if (raw && typeof raw === "object") return raw as PublicBlogPost;
+        return null;
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  const article = useMemo(() => {
+    if (staticMatch) return staticMatch;
+    if (!livePost) return null;
+    const rawContent = livePost.content || livePost.excerpt || "";
+    const hasHtml = /<[a-z][\s\S]*>/i.test(rawContent);
+    const formattedHtml = hasHtml
+      ? rawContent
+      : rawContent
+          .split(/\n{2,}/)
+          .map((p) => `<p>${p.trim()}</p>`)
+          .join("");
+    const plain = rawContent.replace(/<[^>]+>/g, " ").trim();
+    const mins = Math.max(2, Math.round((plain.split(/\s+/).length || 120) / 180));
+    const dateSrc = livePost.publishedAt || livePost.createdAt;
+    return {
+      id: livePost.id,
+      slug: livePost.slug || decodedSlug,
+      category: livePost.metaKeywords || livePost.tags?.[0] || "Market Trends",
+      title: livePost.title,
+      subtitle: livePost.excerpt || livePost.metaDescription || plain.slice(0, 150),
+      readTime: `${mins} min read`,
+      date: dateSrc
+        ? new Date(dateSrc).toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })
+        : "Recent",
+      image:
+        resolveSellerImageUrl(livePost.coverUrl || livePost.coverImage || livePost.images?.[0], "") ||
+        "/images/blogs/blog_banner_invest.png",
+      author: livePost.seller?.name || "Roofin Seller Desk",
+      description: formattedHtml,
+    };
+  }, [staticMatch, livePost, decodedSlug]);
 
   const { contentHtml, toc } = useMemo(() => {
     if (!article) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { SearchHeader } from "@/components/layout/SearchHeader";
 import { PostPropertyTopAnnouncement } from "@/components/post-property/PostPropertyTopAnnouncement";
 import { CompareHero } from "@/components/compare/CompareHero";
@@ -13,7 +13,9 @@ import { CompareLikedPairs, ComparePair } from "@/components/compare/CompareLike
 import { CompareModal } from "@/components/compare/CompareModal";
 import { ComparePropertyPickerModal } from "@/components/compare/ComparePropertyPickerModal";
 import { FloatingCompareBar } from "@/components/compare/FloatingCompareBar";
-import { useCompare } from "@/lib/compare";
+import { useCompare, setComparedProperties } from "@/lib/compare";
+import { usePropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 import { properties as allProperties } from "@/data/properties";
 import { Property } from "@/types";
 
@@ -24,6 +26,11 @@ export default function ComparePage() {
   const { comparedList, toggle: toggleCompare, remove: removeCompared, clearAll } = useCompare();
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [isPickerModalOpen, setIsPickerModalOpen] = useState(false);
+  const { data: apiListRes } = usePropertiesQuery({ limit: 12 });
+  const liveProperties = useMemo(() => {
+    const mapped = (apiListRes?.data?.data ?? []).map(mapApiPropertyToUi);
+    return mapped.length > 0 ? mapped : allProperties;
+  }, [apiListRes]);
 
   const defaultComparedProperties: Property[] = [
     allProperties[0] || {
@@ -97,6 +104,7 @@ export default function ComparePage() {
 
   const handleComparePair = (pair: ComparePair) => {
     const prop1Obj: Property = {
+      id: pair.prop1.id,
       images: [pair.prop1.image],
       verifiedText: "Verified Deal",
       chips: [pair.prop1.bhk],
@@ -111,10 +119,12 @@ export default function ComparePage() {
       price: pair.prop1.price,
       city: "Noida",
       type: "Apartment",
-      beds: "3",
+      beds: pair.prop1.bhk,
+      ...(pair.prop1.variantId ? { variants: [{ id: pair.prop1.variantId }] as Property["variants"] } : {}),
     };
 
     const prop2Obj: Property = {
+      id: pair.prop2.id,
       images: [pair.prop2.image],
       verifiedText: "Verified Deal",
       chips: [pair.prop2.bhk],
@@ -129,9 +139,11 @@ export default function ComparePage() {
       price: pair.prop2.price,
       city: "Noida",
       type: "Apartment",
-      beds: "4",
+      beds: pair.prop2.bhk,
+      ...(pair.prop2.variantId ? { variants: [{ id: pair.prop2.variantId }] as Property["variants"] } : {}),
     };
 
+    setComparedProperties([prop1Obj, prop2Obj]);
     setManualComparedProperties([prop1Obj, prop2Obj]);
     router.push("/compare/side-by-side");
   };
@@ -182,7 +194,7 @@ export default function ComparePage() {
       <ComparePropertyPickerModal
         isOpen={isPickerModalOpen}
         onClose={() => setIsPickerModalOpen(false)}
-        properties={allProperties}
+        properties={liveProperties}
         onSelectProperty={handleSelectProperty}
         selectedIds={comparedProperties.map((p) => p.title)}
         selectedProperties={comparedProperties}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
@@ -15,6 +15,9 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Property } from "@/types";
+import { useSearchPropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
+import { setComparedProperties } from "@/lib/compare";
 
 interface ComparePropertyPickerModalProps {
   isOpen: boolean;
@@ -42,6 +45,7 @@ interface ProjectSelection {
   status: string;
   image: string;
   units: ProjectUnit[];
+  rawProperty?: Property;
 }
 
 const CATEGORIES = [
@@ -106,7 +110,49 @@ export const ComparePropertyPickerModal = ({
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [selectedCity, setSelectedCity] = useState("Delhi NCR");
+  const [selectedCity] = useState("Delhi NCR");
+
+  const { data: searchRes } = useSearchPropertiesQuery({
+    q: searchQuery.trim() || undefined,
+    limit: 6,
+  });
+
+  const liveProjectsPool = useMemo(() => {
+    const searched = (searchRes?.data?.data ?? []).map(mapApiPropertyToUi);
+    const source = searched.length > 0 ? searched : properties;
+    if (source.length === 0) return POPULAR_PROJECTS;
+
+    return source.slice(0, 6).map((prop, idx) => ({
+      id: String(prop.id || `live-${idx}`),
+      title: prop.title,
+      location: prop.city || prop.location || "Noida",
+      fullLocation: prop.location || prop.city || "Noida",
+      status: prop.infoChips?.[2]?.value || "Ready To Move",
+      image: prop.images?.[0] || "/images/properties/tower-popular-figma.jpg",
+      rawProperty: prop,
+      units:
+        prop.variants && prop.variants.length > 0
+          ? prop.variants.slice(0, 3).map((v, vi) => ({
+              id: String(v.id || `v-${idx}-${vi}`),
+              bhk: v.bedrooms ? `${v.bedrooms} BHK` : prop.beds || "3 BHK",
+              area: v.totalArea ? `${v.totalArea} ${v.totalAreaUnit || "sq.ft"}` : "—",
+              price: prop.price,
+              selected: vi === 0,
+            }))
+          : [
+              {
+                id: `${prop.id || idx}-u0`,
+                bhk: prop.beds ? `${prop.beds} BHK` : prop.type || "3 BHK",
+                area: prop.infoChips?.[0]?.value || "1,621 sq.ft",
+                price: prop.price,
+                selected: true,
+              },
+            ],
+    }));
+  }, [searchRes, properties]);
+
+  void externalSelected;
+  void onSelectProperty;
 
   // Local state for interactive project selections matching Figma exactly
   const [activeProjects, setActiveProjects] = useState<ProjectSelection[]>([
@@ -155,7 +201,9 @@ export const ComparePropertyPickerModal = ({
   };
 
   // Add popular project to active list
-  const handleSelectPopularProject = (popProj: (typeof POPULAR_PROJECTS)[0]) => {
+  const handleSelectPopularProject = (
+    popProj: (typeof POPULAR_PROJECTS)[number] & { rawProperty?: Property }
+  ) => {
     setActiveProjects((prev) => {
       if (prev.length >= 3) {
         return prev;
@@ -163,12 +211,13 @@ export const ComparePropertyPickerModal = ({
       return [
         ...prev,
         {
-          id: `proj-${Date.now()}`,
+          id: popProj.id || `proj-${Date.now()}`,
           title: popProj.title,
           location: popProj.fullLocation,
           status: popProj.status,
           image: popProj.image,
           units: popProj.units,
+          rawProperty: popProj.rawProperty,
         },
       ];
     });
@@ -192,6 +241,12 @@ export const ComparePropertyPickerModal = ({
 
   // Proceed to compare
   const handleCompareNow = () => {
+    const selectedForCompare: Property[] = activeProjects
+      .filter((p) => p.rawProperty)
+      .map((p) => p.rawProperty as Property);
+    if (selectedForCompare.length >= 2) {
+      setComparedProperties(selectedForCompare);
+    }
     onClose();
     router.push("/compare/side-by-side");
   };
@@ -331,7 +386,7 @@ export const ComparePropertyPickerModal = ({
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
-              {POPULAR_PROJECTS.map((pop, idx) => (
+              {liveProjectsPool.slice(0, 3).map((pop, idx) => (
                 <div
                   key={pop.id || idx}
                   onClick={() => handleSelectPopularProject(pop)}
@@ -558,8 +613,9 @@ export const ComparePropertyPickerModal = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (POPULAR_PROJECTS[2]) {
-                    handleSelectPopularProject(POPULAR_PROJECTS[2]);
+                  const candidate = liveProjectsPool[2] || POPULAR_PROJECTS[2];
+                  if (candidate) {
+                    handleSelectPopularProject(candidate);
                   }
                 }}
                 className="rounded-xl border border-slate-200 hover:border-[#1865F2] p-2 flex flex-col items-center justify-center text-center h-[52px] bg-white transition-all cursor-pointer group shadow-2xs"

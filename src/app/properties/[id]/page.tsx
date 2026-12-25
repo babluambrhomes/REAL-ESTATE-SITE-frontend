@@ -4,38 +4,27 @@ import { useState, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowDownToLine,
-  ArrowRight,
-  BadgePercent,
   Check,
-  CheckCheck,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronsRight,
-  ChevronUp,
   Heart,
   Eye,
   Share2,
-  Zap,
   MessageSquare,
   Phone,
-  Star,
   UserRound,
-  ThumbsUp,
-  ThumbsDown,
-  Plus,
   Images,
   MapPin,
   X,
   FlipHorizontal2,
   NotebookPen,
-  PhoneCall,
   CalendarCheck,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { SearchHeader } from "@/components/layout/SearchHeader";
+import { crmApi } from "@/lib/features/crm/crmApi";
 import { propertyApi } from "@/lib/features/property/propertyApi";
 import {
   usePropertiesQuery,
@@ -45,7 +34,6 @@ import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 import { useAppSelector } from "@/store/hooks";
 import { Breadcrumb } from "@/components/common/Breadcrumb";
 import ViewMap from "@/components/common/ViewMap";
-import { PropertyCard } from "@/components/card/PropertyCard";
 import { PropertyBrochureModal } from "@/components/property-detail/PropertyBrochureModal";
 import { PropertyGalleryModal } from "@/components/property-detail/PropertyGalleryModal";
 import { PropertyVideoModal } from "@/components/property-detail/PropertyVideoModal";
@@ -63,7 +51,6 @@ import { READY_TO_MOVE_ITEMS } from "@/components/properties/ListingsReadyToMove
 import { HANDPICKED_ITEMS } from "@/components/properties/ListingsHandpicked";
 import type { Property } from "@/types";
 import { cn } from "@/lib/utils";
-import Select from "react-select";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -315,6 +302,9 @@ export default function PropertyDetailsPage() {
   const [enquiryMsg, setEnquiryMsg] = useState("I am interested in this property.");
   const [agreedTerms, setAgreedTerms] = useState(true);
   const [isSendingEnquiry, setIsSendingEnquiry] = useState(false);
+  const [askQuestionOpen, setAskQuestionOpen] = useState(false);
+  const [questionText, setQuestionText] = useState("");
+  const [isSubmittingQuestion, setIsSubmittingQuestion] = useState(false);
 
   // Interactive Modals & UI States
   const [isBrochureOpen, setIsBrochureOpen] = useState(false);
@@ -533,6 +523,85 @@ export default function PropertyDetailsPage() {
 
     return matched || allProperties[0] || properties[0];
   }, [allProperties, decodedParam, slugifiedParam, rawParam]);
+
+  const propertyUuid =
+    typeof property.id === "string" && propertyApi.isUUID(property.id) ? property.id : undefined;
+
+  const { data: liveEntityVideos = [] } = useQuery<Array<{ url?: string; playbackId?: string; playbackUrl?: string }>>({
+    queryKey: ["property-videos", propertyUuid ?? ""],
+    enabled: Boolean(propertyUuid),
+    retry: false,
+    queryFn: async () => {
+      if (!propertyUuid) return [];
+      try {
+        const res = await propertyApi.getEntityVideos("PROPERTY", propertyUuid, { limit: 5 });
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const liveVideoUrl =
+    liveEntityVideos[0]?.playbackUrl ||
+    liveEntityVideos[0]?.url ||
+    (liveEntityVideos[0]?.playbackId
+      ? `https://stream.mux.com/${liveEntityVideos[0].playbackId}.m3u8`
+      : undefined) ||
+    property.videoUrl;
+
+  const { data: livePropertyFaqs = [] } = useQuery<Array<{ question: string; answer: string }>>({
+    queryKey: ["property-faqs", propertyUuid ?? ""],
+    enabled: Boolean(propertyUuid),
+    retry: false,
+    queryFn: async () => {
+      if (!propertyUuid) return [];
+      try {
+        const res = await propertyApi.listPropertyFaqs(propertyUuid);
+        const raw = res?.data;
+        const list = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+        return (list as Array<{ question?: string; answer?: string; isActive?: boolean }>)
+          .filter((item) => item.isActive !== false && item.question && item.answer)
+          .map((item) => ({ question: item.question!, answer: item.answer! }));
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const resolvedFaqs = livePropertyFaqs.length > 0 ? livePropertyFaqs : FAQS_DATA;
+
+  const handleSubmitBuyerQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = questionText.trim();
+    if (trimmed.length < 5) {
+      toast.error("Please enter a question (at least 5 characters).");
+      return;
+    }
+    if (!currentUser) {
+      toast.error("Please login first to send a question to the seller.");
+      router.push("/login");
+      return;
+    }
+    setIsSubmittingQuestion(true);
+    try {
+      await crmApi.createBuyerQuestion({
+        ...(propertyUuid ? { propertyId: propertyUuid } : {}),
+        ...(property.seller?.id ? { sellerId: String(property.seller.id) } : {}),
+        question: trimmed,
+      });
+      setQuestionText("");
+      setAskQuestionOpen(false);
+      toast.success("Your question was sent to the seller!");
+    } catch {
+      toast.error("Could not send question right now.");
+    } finally {
+      setIsSubmittingQuestion(false);
+    }
+  };
 
   const currentIndex = useMemo(() => {
     const idx = allProperties.findIndex((p) => p.id === property.id || p.slug === property.slug);
@@ -2281,7 +2350,7 @@ export default function PropertyDetailsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* Left FAQ Accordion */}
             <div className="lg:col-span-8 space-y-3">
-              {FAQS_DATA.map((faq, idx) => {
+              {resolvedFaqs.map((faq, idx) => {
                 const isOpen = openFaq === idx;
                 return (
                   <div
@@ -2310,7 +2379,7 @@ export default function PropertyDetailsPage() {
 
             {/* Right Question Card */}
             <div className="lg:col-span-4 rounded-[16px] border border-slate-200 bg-white p-6 shadow-xs flex flex-col items-center justify-between text-center">
-              <div className="flex flex-col items-center">
+              <div className="flex flex-col items-center w-full">
                 <div className="h-12 w-12 rounded-[10px] bg-[#F59E0B] flex items-center justify-center text-white mb-3 shadow-2xs">
                   <MessageSquare size={24} className="fill-white text-white" />
                 </div>
@@ -2318,17 +2387,47 @@ export default function PropertyDetailsPage() {
                   Do you have more questions?
                 </h4>
                 <p className="text-[12px] text-[#64748B] mt-2 leading-relaxed">
-                  Find answers to the most common questions about this 3 BHK property, including pricing, amenities, location, home loans, and more.
+                  Find answers to the most common questions about this property, including pricing, amenities, location, home loans, and more.
                 </p>
+
+                {askQuestionOpen && (
+                  <form onSubmit={handleSubmitBuyerQuestion} className="w-full mt-4 space-y-2.5 text-left">
+                    <textarea
+                      rows={3}
+                      value={questionText}
+                      onChange={(e) => setQuestionText(e.target.value)}
+                      placeholder="Ask the seller anything about this property..."
+                      className="w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none focus:border-[#0084FF]"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={isSubmittingQuestion}
+                        className="flex-1 rounded-[8px] bg-[#0084FF] hover:bg-[#0070E0] disabled:opacity-50 text-white py-2 text-xs font-bold cursor-pointer"
+                      >
+                        {isSubmittingQuestion ? "Sending..." : "Submit Question"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAskQuestionOpen(false)}
+                        className="rounded-[8px] border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => toast.success("Direct mail compose opened")}
-                className="w-full mt-5 rounded-[8px] bg-[#0084FF] hover:bg-[#0070E0] text-white py-2.5 text-[13px] font-bold shadow-xs cursor-pointer transition-all"
-              >
-                Send a Direct Mail
-              </button>
+              {!askQuestionOpen && (
+                <button
+                  type="button"
+                  onClick={() => setAskQuestionOpen(true)}
+                  className="w-full mt-5 rounded-[8px] bg-[#0084FF] hover:bg-[#0070E0] text-white py-2.5 text-[13px] font-bold shadow-xs cursor-pointer transition-all"
+                >
+                  Ask Seller a Question
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -2473,6 +2572,8 @@ export default function PropertyDetailsPage() {
         isOpen={isVideoOpen}
         onClose={() => setIsVideoOpen(false)}
         title={`${property.title} - 3D Tour`}
+        location={property.location}
+        videoUrl={liveVideoUrl}
       />
 
       <PropertyReportModal

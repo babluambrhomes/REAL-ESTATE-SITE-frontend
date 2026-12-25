@@ -1,14 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { Swiper as SwiperType } from "swiper";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay, EffectFade, Pagination } from "swiper/modules";
-import { Check, UserCheck, BadgePercent, Map as MapIcon, ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { properties } from "@/data/properties";
+import { usePropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 
 import "swiper/css";
 import "swiper/css/effect-fade";
@@ -44,6 +46,12 @@ const slides = [
 export const HeroSlider = () => {
   const swiperRef = useRef<SwiperType | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const { data: apiListRes } = usePropertiesQuery({ limit: 8 });
+
+  const mapProperties = useMemo(() => {
+    const live = (apiListRes?.data?.data ?? []).map(mapApiPropertyToUi);
+    return live.length > 0 ? live.slice(0, 8) : properties.slice(0, 8);
+  }, [apiListRes]);
 
   return (
     <section className="relative w-full overflow-hidden bg-[#eaf2fb]">
@@ -229,7 +237,7 @@ export const HeroSlider = () => {
             }}
           />
           <div className="relative h-full w-full">
-            <ViewMap height="100%" properties={properties.slice(0, 8)} zoomPosition="bottom-right-hero" />
+            <ViewMap height="100%" properties={mapProperties} zoomPosition="bottom-right-hero" />
 
             {/* Top Floating Badge: Premium Living */}
             <div className="absolute top-20 sm:top-24 left-4 z-30 w-[164px] rounded-2xl border border-slate-100/90 bg-white/95 p-3 backdrop-blur-md">

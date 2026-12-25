@@ -174,6 +174,8 @@ export const propertyApi = {
     visitDate: string;
     startTime: string;
     endTime?: string;
+    source?: string;
+    userAddress?: string;
     name?: string;
     phone?: string;
     email?: string;
@@ -181,10 +183,27 @@ export const propertyApi = {
   }) => {
     const isUUID = (str?: string) =>
       Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
+    const datePart = data.visitDate.slice(0, 10);
+    const toIsoTime = (raw?: string, offsetHours = 0): string | undefined => {
+      if (!raw) return undefined;
+      const trimmed = raw.trim();
+      if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return trimmed;
+      const hm = trimmed.match(/^(\d{1,2}):(\d{2})/);
+      if (hm) {
+        const hour = (parseInt(hm[1], 10) + offsetHours) % 24;
+        return `${datePart}T${String(hour).padStart(2, "0")}:${hm[2]}:00.000Z`;
+      }
+      return trimmed;
+    };
+    const startIso = toIsoTime(data.startTime) ?? `${datePart}T10:00:00.000Z`;
+    const endIso = data.endTime ? toIsoTime(data.endTime) : toIsoTime(data.startTime, 1);
+
     const payload: Record<string, unknown> = {
-      visitDate: data.visitDate,
-      startTime: data.startTime,
-      endTime: data.endTime,
+      source: data.source || "CONTACT",
+      visitDate: datePart,
+      startTime: startIso,
+      ...(endIso ? { endTime: endIso } : {}),
+      ...(data.userAddress?.trim() ? { userAddress: data.userAddress.trim() } : {}),
       name: data.name?.trim(),
       phone: data.phone?.trim(),
       email: data.email?.trim(),
@@ -195,6 +214,69 @@ export const propertyApi = {
 
     return apiClient.post("/lead-inquiries/site-visit", payload).then((res) => res.data);
   },
+
+  // Submit organization-level inquiry
+  submitOrganizationInquiry: (data: {
+    organizationId: string;
+    name: string;
+    email: string;
+    phone: string;
+    message?: string;
+    budgetRange?: string;
+    preferredProject?: string;
+    termAccepted?: boolean;
+  }) =>
+    apiClient
+      .post("/lead-inquiries/organization-inquiry", {
+        ...data,
+        termAccepted: data.termAccepted ?? true,
+      })
+      .then((res) => res.data),
+
+  // Get public FAQs for a property
+  listPropertyFaqs: (propertyId: string) =>
+    apiClient
+      .get("/property-faqs", { params: { propertyId } })
+      .then((res) => res.data),
+
+  // Compare selected properties (up to 3)
+  compareProperties: (
+    properties: Array<{ propertyId: string; variantId?: string }>
+  ) =>
+    apiClient
+      .post("/properties/compare", { properties })
+      .then((res) => res.data),
+
+  // Suggest property pairs for compare
+  suggestComparePairs: (params?: {
+    city?: string;
+    propertyType?: string;
+    transactionType?: "SALE" | "RENT";
+    bedrooms?: number;
+    minPrice?: number;
+    maxPrice?: number;
+  }) =>
+    apiClient
+      .get("/properties/compare/suggest", { params })
+      .then((res) => res.data),
+
+  // Download variant brochure PDF
+  getBrochure: (propertyId: string, variantId: string) =>
+    apiClient
+      .get<Blob>(`/properties/${propertyId}/variants/${variantId}/brochure`, {
+        responseType: "blob",
+      })
+      .then((res) => res.data),
+
+  // Get public videos linked to a property / seller / organization
+  getEntityVideos: (
+    entityType: "PROPERTY" | "SELLER" | "ORGANIZATION",
+    entityId: string,
+    params?: { page?: number; limit?: number }
+  ) =>
+    apiClient
+      .get(`/videos/entity/${entityType}/${encodeURIComponent(entityId)}`, { params })
+      .then((res) => res.data),
 
   // Create new property listing (Verified Seller)
   createProperty: (data: Record<string, unknown>) =>

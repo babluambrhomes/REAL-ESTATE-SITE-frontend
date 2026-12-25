@@ -2,7 +2,9 @@
 
 import Image from "next/image";
 import { Star } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { sellerApi, resolveSellerImageUrl, type HappyCustomerItem } from "@/lib/features/seller/sellerApi";
 
 // Local high-resolution customer photo assets matching Figma 1:1
 const IMG_MAN_PHONE = "/customers/customer_man_phone.jpg";
@@ -57,13 +59,50 @@ const TESTIMONIALS = [
 export const HappyClients = () => {
   const [activeIdx, setActiveIdx] = useState(0);
 
+  const { data: liveTestimonials = [] } = useQuery({
+    queryKey: ["happy-customers"],
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listHappyCustomers({ limit: 10 });
+        const raw = res?.data;
+        const list: HappyCustomerItem[] = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.data)
+            ? raw.data
+            : [];
+        const fallbacks = [IMG_WOMAN_SUIT, IMG_MAN_PHONE, IMG_WOMAN_HANDSHAKE, IMG_HANDOVER_KEYS];
+        return list
+          .filter((item) => item.name || item.customerName || item.review || item.testimonial || item.message)
+          .map((item, idx) => ({
+            id: idx + 1,
+            image:
+              resolveSellerImageUrl(item.imageUrl || item.avatarUrl, "") ||
+              fallbacks[idx % fallbacks.length],
+            locationPrefix: item.location ? "Property at " : item.propertyTitle ? "Deal for " : "Verified ",
+            locationHighlight: item.location || item.propertyTitle || "Roofin Customer",
+            review: item.review || item.testimonial || item.message || "",
+            rating: Math.max(1, Math.min(5, Number(item.rating) || 5)),
+            name: item.customerName || item.name || "Roofin Customer",
+          }));
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const testimonials = useMemo(
+    () => (liveTestimonials.length > 0 ? liveTestimonials : TESTIMONIALS),
+    [liveTestimonials]
+  );
+
   // Automatic continuous rotation every 3.5 seconds
   useEffect(() => {
     const timer = setInterval(() => {
-      setActiveIdx((prev) => (prev + 1) % TESTIMONIALS.length);
+      setActiveIdx((prev) => (prev + 1) % testimonials.length);
     }, 3500);
     return () => clearInterval(timer);
-  }, []);
+  }, [testimonials.length]);
 
   return (
     <section className="relative mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8 py-10 sm:py-14 overflow-hidden">
@@ -160,7 +199,7 @@ export const HappyClients = () => {
             {/* COLUMN 5 (CENTER - 1 Card: Featured Customer at pt-[64px] with Circular Quote Badge) */}
             <div className="relative flex flex-col items-center shrink-0 w-[124px] lg:w-[134px] pt-[64px]">
               <div className="relative h-[168px] lg:h-[180px] w-full overflow-hidden rounded-[12px] bg-slate-100 shadow-md border-2 border-white">
-                {TESTIMONIALS.map((item, idx) => (
+                {testimonials.map((item, idx) => (
                   <div
                     key={item.id}
                     className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
