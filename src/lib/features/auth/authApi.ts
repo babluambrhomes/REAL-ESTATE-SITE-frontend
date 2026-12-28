@@ -21,7 +21,9 @@ export const authApi = {
     apiClient
       .get<{
         data: { workspaces: unknown[]; activeWorkspaceId: string | null };
-      }>("/auth/workspaces")
+      }>("/auth/workspaces", {
+        headers: { "Cache-Control": "no-cache" },
+      })
       .then((r) => r.data.data),
 
   register: (data: RegisterRequest) =>

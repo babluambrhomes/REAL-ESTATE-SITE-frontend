@@ -199,7 +199,7 @@ export interface PublicPlatformFaq {
 
 export const sellerApi = {
   getCategories: () =>
-    apiClient.get("/seller-categories").then((res) => res.data),
+    apiClient.get("/sellers/categories").then((res) => res.data),
 
   listPublicFaqs: () =>
     apiClient.get("/faqs").then((res) => res.data),
