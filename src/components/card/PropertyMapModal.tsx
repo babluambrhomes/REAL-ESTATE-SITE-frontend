@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useIsMounted } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import {
@@ -32,11 +33,7 @@ export const PropertyMapModal = ({
   onClose,
   property,
 }: PropertyMapModalProps) => {
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useIsMounted();
 
   // Lock body scroll and listen for ESC key
   useEffect(() => {

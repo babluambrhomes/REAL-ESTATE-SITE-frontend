@@ -56,6 +56,13 @@ export function formatPriceInr(num: number): string {
 }
 
 export function mapApiPropertyToUi(apiProp: ApiProperty): Property {
+  const extendedProp = apiProp as ApiProperty & {
+    images?: Array<string | { url?: string }>;
+    videos?: Array<{ url?: string }>;
+    videoUrl?: string;
+    reraNumber?: string;
+    amenities?: string[];
+  };
   const variant = apiProp.variant || apiProp.variants?.[0];
   const priceNum = Number(variant?.price || apiProp.minPrice || 0);
   const mrpNum = Number(variant?.mrpPrice || 0);
@@ -64,14 +71,14 @@ export function mapApiPropertyToUi(apiProp: ApiProperty): Property {
   if (apiProp.featuredImage) {
     rawImages.push(apiProp.featuredImage);
   }
-  if ((apiProp as any).images?.length) {
-    (apiProp as any).images.forEach((img: any) => {
+  if (extendedProp.images?.length) {
+    extendedProp.images.forEach((img) => {
       if (typeof img === "string") rawImages.push(img);
       else if (img?.url) rawImages.push(img.url);
     });
   }
   if (variant?.images?.length) {
-    variant.images.forEach((img: any) => {
+    variant.images.forEach((img) => {
       if (typeof img === "string") rawImages.push(img);
       else if (img?.url) rawImages.push(img.url);
     });
@@ -89,7 +96,9 @@ export function mapApiPropertyToUi(apiProp: ApiProperty): Property {
   const curatedPool = CURATED_FALLBACK_GALLERIES[typeKey] || CURATED_FALLBACK_GALLERIES.APARTMENT;
 
   // Filter out dummy backend seed strings (/uploads/seed/...) that do not exist on the remote server
-  const backendBase = "https://roofin-backend.ambrhomes.work.gd";
+  const backendBase = (
+    process.env.NEXT_PUBLIC_API_URL || "https://roofin-backend.ambrhomes.work.gd/api/v1"
+  ).replace(/\/api\/v1\/?$/, "");
   const validImages: string[] = [];
 
   for (const img of rawImages) {
@@ -110,7 +119,7 @@ export function mapApiPropertyToUi(apiProp: ApiProperty): Property {
   const normalizedImages = validImages.length > 0 ? Array.from(new Set(validImages)) : curatedPool;
 
   // Extract video tour URL if provided by backend
-  const videoTour = (apiProp as any).videos?.[0]?.url || (apiProp as any).videoUrl || undefined;
+  const videoTour = extendedProp.videos?.[0]?.url || extendedProp.videoUrl || undefined;
 
   const bedrooms = variant?.bedrooms ?? 2;
   const bathrooms = variant?.bathrooms ?? Math.max(1, bedrooms - 1);
@@ -133,7 +142,7 @@ export function mapApiPropertyToUi(apiProp: ApiProperty): Property {
     city: apiProp.city || "Noida",
     type: (apiProp.propertyType || "APARTMENT").replace(/_/g, " "),
     price: formatPriceInr(priceNum),
-    priceValue: priceNum,
+    priceValue: priceNum > 10000 ? priceNum / 100000 : priceNum,
     originalPrice: mrpNum > priceNum ? formatPriceInr(mrpNum) : undefined,
     discount: discountPercent,
     beds: `${bedrooms} Beds`,
@@ -153,8 +162,8 @@ export function mapApiPropertyToUi(apiProp: ApiProperty): Property {
         : undefined,
     seller: apiProp.seller,
     variants: apiProp.variants,
-    reraNumber: (apiProp as any).reraNumber,
-    amenities: (apiProp as any).amenities,
+    reraNumber: extendedProp.reraNumber,
+    amenities: extendedProp.amenities,
     videoUrl: videoTour,
   };
 }

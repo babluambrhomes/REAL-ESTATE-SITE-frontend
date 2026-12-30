@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useIsMounted } from '@/lib/utils';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -19,12 +20,8 @@ export const HeaderSidebar = ({ open, onClose }: HeaderSidebarProps) => {
   const { isAuthenticated, user } = useAppSelector((s) => s.auth);
   const { count: wishlistCount } = useWishlist();
   const { images, contactNumber } = HEADER_SIDEBAR;
-  const [isMounted, setIsMounted] = useState(false);
+  const isMounted = useIsMounted();
   const [propertyCode, setPropertyCode] = useState('');
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   const displayName =
     [user?.person?.firstName, user?.person?.lastName].filter(Boolean).join(' ') ||

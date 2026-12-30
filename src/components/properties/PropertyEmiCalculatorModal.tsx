@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { useIsMounted } from "@/lib/utils";
 import {
   X,
   Calculator,
@@ -87,8 +88,28 @@ export const PropertyEmiCalculatorModal: React.FC<PropertyEmiCalculatorModalProp
   propertyLocation,
   initialPrice,
 }) => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsMounted();
+  if (!mounted || !isOpen) return null;
 
+  return (
+    <PropertyEmiCalculatorModalContent
+      key={String(initialPrice ?? "")}
+      isOpen={isOpen}
+      onClose={onClose}
+      propertyTitle={propertyTitle}
+      propertyLocation={propertyLocation}
+      initialPrice={initialPrice}
+    />
+  );
+};
+
+const PropertyEmiCalculatorModalContent: React.FC<PropertyEmiCalculatorModalProps> = ({
+  isOpen,
+  onClose,
+  propertyTitle,
+  propertyLocation,
+  initialPrice,
+}) => {
   // Parsed initial base property price
   const basePrice = useMemo(() => parsePriceToNumber(initialPrice), [initialPrice]);
 
@@ -101,22 +122,6 @@ export const PropertyEmiCalculatorModal: React.FC<PropertyEmiCalculatorModalProp
   const [phone, setPhone] = useState("");
   const [isApplying, setIsApplying] = useState(false);
   const [hasApplied, setHasApplied] = useState(false);
-
-  // Sync state whenever modal is opened or initialPrice changes
-  useEffect(() => {
-    if (isOpen) {
-      const parsed = parsePriceToNumber(initialPrice);
-      setPropertyPrice(parsed);
-      setDownPaymentPercent(20);
-      setInterestRate(8.5);
-      setTenureYears(20);
-      setHasApplied(false);
-    }
-  }, [isOpen, initialPrice]);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Handle ESC key and background scroll lock
   useEffect(() => {
@@ -186,8 +191,6 @@ export const PropertyEmiCalculatorModal: React.FC<PropertyEmiCalculatorModalProp
       toast.success("Loan eligibility check submitted! Our loan advisor will contact you.");
     }, 800);
   };
-
-  if (!isOpen || !mounted) return null;
 
   return createPortal(
     <div

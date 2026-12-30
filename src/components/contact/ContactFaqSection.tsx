@@ -1,35 +1,63 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import Image from "next/image";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Minus } from "lucide-react";
+import { sellerApi, type PublicPlatformFaq } from "@/lib/features/seller/sellerApi";
+
+const STATIC_FAQS = [
+  {
+    q: "Is registration on Roofin free?",
+    a: "Yes, It's free",
+  },
+  {
+    q: "What are your customer support hours?",
+    a: "Our customer support team is available Monday to Saturday, from 9:00 AM to 8:00 PM.",
+  },
+  {
+    q: "How can I advertise my project or brand on Roofin?",
+    a: "Builders and verified agents can promote projects via featured placements and custom campaigns. Contact our partnership team to get started.",
+  },
+  {
+    q: "How long does it take to receive a response?",
+    a: "We typically respond to all questions and requests within 2 to 4 business hours.",
+  },
+  {
+    q: "How will I receive buyer enquiries?",
+    a: "Buyer enquiries are forwarded instantly to your registered phone number, WhatsApp, and account dashboard in real-time.",
+  },
+];
 
 export const ContactFaqSection = () => {
   // Default to first FAQ open
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
-  const faqs = [
-    {
-      q: "Is registration on Roofin free?",
-      a: "Yes, It's free",
+  const { data: liveFaqs = [] } = useQuery<Array<{ q: string; a: string }>>({
+    queryKey: ["public-faqs"],
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listPublicFaqs();
+        const raw = res?.data;
+        const list: PublicPlatformFaq[] = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.data)
+            ? raw.data
+            : [];
+        return list
+          .filter((item) => item.question && item.answer)
+          .map((item) => ({ q: item.question, a: item.answer }));
+      } catch {
+        return [];
+      }
     },
-    {
-      q: "What are your customer support hours?",
-      a: "Our customer support team is available Monday to Saturday, from 9:00 AM to 8:00 PM.",
-    },
-    {
-      q: "How can I advertise my project or brand on Roofin?",
-      a: "Builders and verified agents can promote projects via featured placements and custom campaigns. Contact our partnership team to get started.",
-    },
-    {
-      q: "How long does it take to receive a response?",
-      a: "We typically respond to all questions and requests within 2 to 4 business hours.",
-    },
-    {
-      q: "How will I receive buyer enquiries?",
-      a: "Buyer enquiries are forwarded instantly to your registered phone number, WhatsApp, and account dashboard in real-time.",
-    },
-  ];
+  });
+
+  const faqs = useMemo(
+    () => (liveFaqs.length > 0 ? liveFaqs : STATIC_FAQS),
+    [liveFaqs]
+  );
 
   const toggleFaq = (idx: number) => {
     setOpenIndex(openIndex === idx ? null : idx);

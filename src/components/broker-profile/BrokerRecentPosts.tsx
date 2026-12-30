@@ -15,6 +15,11 @@ import {
   Check,
 } from "lucide-react";
 
+import {
+  resolveSellerImageUrl,
+  type PublicBlogPost,
+} from "@/lib/features/seller/sellerApi";
+
 interface Post {
   id: string;
   badge: string;
@@ -29,10 +34,12 @@ interface Post {
 
 interface BrokerRecentPostsProps {
   isFullGrid?: boolean;
+  livePosts?: PublicBlogPost[];
 }
 
 export const BrokerRecentPosts = ({
   isFullGrid = false,
+  livePosts = [],
 }: BrokerRecentPostsProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -100,13 +107,38 @@ export const BrokerRecentPosts = ({
     },
   ];
 
-  // Repeat for 20 posts in full grid mode
-  const posts: Post[] = isFullGrid
-    ? Array.from({ length: 20 }, (_, idx) => ({
-        ...rawPosts[idx % rawPosts.length],
-        id: `post-grid-${idx + 1}`,
-      }))
-    : rawPosts;
+  // Prefer live published blog posts from API when available, otherwise fallback to sample posts
+  const mappedLivePosts: Post[] = livePosts.map((bp, idx) => ({
+    id: bp.id || `live-post-${idx}`,
+    badge: bp.tags?.[0] || bp.metaKeywords || "Seller Insight",
+    title: bp.title,
+    description:
+      bp.excerpt ||
+      bp.metaDescription ||
+      (bp.content || "").replace(/<[^>]+>/g, " ").trim().slice(0, 90),
+    time: bp.publishedAt || bp.createdAt
+      ? new Date(bp.publishedAt || bp.createdAt || "").toLocaleDateString("en-IN", {
+          day: "numeric",
+          month: "short",
+        })
+      : "Recent",
+    comments: 0,
+    views: 0,
+    image:
+      resolveSellerImageUrl(bp.coverUrl || bp.coverImage || bp.images?.[0], "") ||
+      "/images/properties/luxury-living-room.jpg",
+    fullContent: (bp.content || "").replace(/<[^>]+>/g, " ").trim() || bp.excerpt || "",
+  }));
+
+  const posts: Post[] =
+    mappedLivePosts.length > 0
+      ? mappedLivePosts
+      : isFullGrid
+        ? Array.from({ length: 20 }, (_, idx) => ({
+            ...rawPosts[idx % rawPosts.length],
+            id: `post-grid-${idx + 1}`,
+          }))
+        : rawPosts;
 
   const [likes, setLikes] = useState<Record<string, number>>(() => {
     const initial: Record<string, number> = {};

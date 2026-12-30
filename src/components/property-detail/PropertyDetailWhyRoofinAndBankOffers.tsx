@@ -342,7 +342,7 @@ export const PropertyDetailWhyRoofinAndBankOffers = () => {
                     tickFormatter={(val) => `₹${val / 1000}K`}
                   />
                   <Tooltip
-                    formatter={(value: any) => [`₹ ${Number(value).toLocaleString("en-IN")}/sqft`, "Avg Rate"]}
+                    formatter={(value) => [`₹ ${Number(value ?? 0).toLocaleString("en-IN")}/sqft`, "Avg Rate"]}
                     contentStyle={{
                       backgroundColor: "rgba(255, 255, 255, 0.95)",
                       borderRadius: "10px",

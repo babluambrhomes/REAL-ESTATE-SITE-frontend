@@ -2,24 +2,38 @@
 
 import Image from "next/image";
 
-export const BrokerHighlightsRow = () => {
+interface BrokerHighlightsRowProps {
+  responseTimeMinutes?: number | null;
+  happyClientsCount?: number | null;
+  listingCount?: number | null;
+  officeAddress?: string | null;
+  isAvailable?: boolean | null;
+}
+
+export const BrokerHighlightsRow = ({
+  responseTimeMinutes,
+  happyClientsCount,
+  listingCount,
+  officeAddress,
+  isAvailable,
+}: BrokerHighlightsRowProps) => {
   const highlights = [
     {
       id: "hl-1",
       iconSrc: "/broker/Frame (12).png",
-      value: "12 Min",
+      value: responseTimeMinutes ? `${responseTimeMinutes} Min` : "12 Min",
       label: "Response Time",
     },
     {
       id: "hl-2",
       iconSrc: "/broker/Frame (13).png",
-      value: "10K+",
+      value: happyClientsCount ? `${happyClientsCount}+` : "10K+",
       label: "Happy Clients",
     },
     {
       id: "hl-3",
       iconSrc: "/broker/Frame (14).png",
-      value: "10+",
+      value: listingCount !== undefined && listingCount !== null ? `${listingCount}+` : "10+",
       label: "Property sold",
     },
     {
@@ -32,25 +46,25 @@ export const BrokerHighlightsRow = () => {
       id: "hl-5",
       iconSrc: "/broker/Frame (16).png",
       value: "Availability",
-      label: "Mon -Sun ( 10am Pm)",
+      label: isAvailable === false ? "By Appointment" : "Mon - Sun (10am - 7pm)",
     },
     {
       id: "hl-6",
       iconSrc: "/broker/Frame (17).png",
       value: "Office Address",
-      label: "A-56, SECTOR 63, NOIDA-201301",
+      label: officeAddress || "Verified Roofin Partner",
     },
     {
       id: "hl-7",
       iconSrc: "/broker/Frame (18).png",
       value: "Listing",
-      label: "700+",
+      label: listingCount !== undefined && listingCount !== null ? `${listingCount}` : "700+",
     },
     {
       id: "hl-8",
       iconSrc: "/broker/Frame (19).png",
-      value: "Market Knowladge",
-      label: "700+",
+      value: "Market Knowledge",
+      label: "Local Expert",
     },
   ];
 

@@ -3,14 +3,14 @@ import { propertyApi, type SearchPropertiesParams } from "./propertyApi";
 
 export const PROPERTY_QUERY_KEYS = {
   all: ["properties"] as const,
-  list: (params?: Record<string, any>) => ["properties", "list", params] as const,
+  list: (params?: Record<string, unknown>) => ["properties", "list", params] as const,
   search: (params?: SearchPropertiesParams) => ["properties", "search", params] as const,
   suggestions: (params?: { q?: string; city?: string }) => ["properties", "suggestions", params] as const,
   detail: (slug: string) => ["properties", "detail", slug] as const,
   wishlist: (params?: { page?: number; limit?: number }) => ["properties", "wishlist", params] as const,
 };
 
-export function usePropertiesQuery(params?: Record<string, any>) {
+export function usePropertiesQuery(params?: Record<string, unknown>) {
   return useQuery({
     queryKey: PROPERTY_QUERY_KEYS.list(params),
     queryFn: () => propertyApi.getProperties(params),

@@ -16,7 +16,23 @@ import {
   FileCheck,
 } from "lucide-react";
 
-export const BrokerSidebar = () => {
+import type { PublicSellerFaq } from "@/lib/features/seller/sellerApi";
+
+interface BrokerSidebarProps {
+  name?: string;
+  phone?: string;
+  reraNumber?: string | null;
+  operatingTerritory?: string | null;
+  faqs?: PublicSellerFaq[];
+}
+
+export const BrokerSidebar = ({
+  name = "Jitender Singh",
+  phone = "+91 98765 43210",
+  reraNumber = "UPRERAAGT12894",
+  operatingTerritory = "Noida, Greater Noida, Yamuna Expressway",
+  faqs = [],
+}: BrokerSidebarProps) => {
   const [showCertModal, setShowCertModal] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [ratingInput, setRatingInput] = useState(5);
@@ -33,9 +49,14 @@ export const BrokerSidebar = () => {
     },
   ]);
 
+  const cleanWaPhone = (phone || "919876543210").replace(/\D/g, "");
+  const waPhone = cleanWaPhone.length === 10 ? `91${cleanWaPhone}` : cleanWaPhone || "919876543210";
+
   const handleChat = () => {
     window.open(
-      "https://wa.me/919876543210?text=Hi%20Jitender%20Singh,%20I%20am%20interested%20in%20properties%20listed%20on%20Roofin.",
+      `https://wa.me/${waPhone}?text=${encodeURIComponent(
+        `Hi ${name}, I am interested in properties listed on Roofin.`
+      )}`,
       "_blank"
     );
   };
@@ -73,7 +94,7 @@ export const BrokerSidebar = () => {
           onClick={handleChat}
           className="w-full py-3.5 bg-[#10B981] hover:bg-[#059669] text-white text-xs sm:text-[13.5px] font-black rounded-[6px] transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5"
         >
-          <span>Chat with Jitender Singh</span>
+          <span>Chat with {name}</span>
         </button>
       </div>
 
@@ -379,23 +400,23 @@ export const BrokerSidebar = () => {
             <div className="my-5 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
               <div className="flex justify-between py-1 border-b border-slate-200/60">
                 <span className="font-semibold text-slate-500">Agent Name:</span>
-                <span className="font-bold text-slate-900">Jitender Singh</span>
+                <span className="font-bold text-slate-900">{name}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-200/60">
                 <span className="font-semibold text-slate-500">RERA Registration No:</span>
-                <span className="font-bold text-[#1865F2]">UPRERAAGT12894</span>
+                <span className="font-bold text-[#1865F2]">{reraNumber || "Verified Partner"}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-200/60">
                 <span className="font-semibold text-slate-500">Issuing Authority:</span>
-                <span className="font-bold text-slate-900">Uttar Pradesh RERA</span>
+                <span className="font-bold text-slate-900">RERA State Authority</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-200/60">
                 <span className="font-semibold text-slate-500">Valid Through:</span>
-                <span className="font-bold text-emerald-600">31-Dec-2029 (Active)</span>
+                <span className="font-bold text-emerald-600">Active</span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="font-semibold text-slate-500">Operating Territory:</span>
-                <span className="font-bold text-slate-900">Noida, Greater Noida, Yamuna Expressway</span>
+                <span className="font-bold text-slate-900">{operatingTerritory || "Noida, Delhi NCR"}</span>
               </div>
             </div>
 
@@ -444,7 +465,7 @@ export const BrokerSidebar = () => {
               Write a Review
             </h3>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Share your experience with Jitender Singh
+              Share your experience with {name}
             </p>
 
             <form onSubmit={handleReviewSubmit} className="space-y-4 mt-5">
@@ -522,6 +543,22 @@ export const BrokerSidebar = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {faqs.length > 0 && (
+        <div className="bg-white rounded-[10px] border border-slate-200/90 p-5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] space-y-3">
+          <h4 className="text-xs sm:text-[14px] font-extrabold text-[#0B132B]">
+            Seller FAQs
+          </h4>
+          <div className="space-y-2.5">
+            {faqs.slice(0, 4).map((faq) => (
+              <div key={faq.id} className="rounded-lg bg-slate-50 p-3 border border-slate-100">
+                <p className="text-xs font-bold text-[#0B132B]">{faq.question}</p>
+                <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{faq.answer}</p>
+              </div>
+            ))}
           </div>
         </div>
       )}

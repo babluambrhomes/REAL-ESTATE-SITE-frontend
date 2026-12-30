@@ -3,17 +3,41 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  sellerApi,
+  resolveSellerImageUrl,
+  type SellerProfile,
+} from "@/lib/features/seller/sellerApi";
 
 interface ExpertGridItem {
   id: string;
+  slug: string;
   company: string;
   agent: string;
   avatarSrc: string;
+  sellerType?: string;
 }
 
 export const AllPropertyExpertsGrid = () => {
   const [currentPage, setCurrentPage] = useState(1);
+
+  const { data: liveSellers = [] } = useQuery<SellerProfile[]>({
+    queryKey: ["public-sellers", "grid", currentPage],
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listPublicSellers({ page: currentPage, limit: 15 });
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
+    },
+  });
 
   // High-resolution HD portraits avoiding pixelation
   const avatarPool = [
@@ -34,13 +58,34 @@ export const AllPropertyExpertsGrid = () => {
     "/icon/user_picture.png",
   ];
 
-  // 15 expert items (3 rows of 5 columns) matching Figma Screenshot 2
-  const experts: ExpertGridItem[] = Array.from({ length: 15 }, (_, i) => ({
+  const fallbackExperts: ExpertGridItem[] = Array.from({ length: 15 }, (_, i) => ({
     id: `grid-exp-${i + 1}`,
+    slug: "jitender-singh",
     company: "E-BUILDER",
     agent: "Smiriti Singh",
     avatarSrc: avatarPool[i % avatarPool.length],
   }));
+
+  const experts: ExpertGridItem[] =
+    liveSellers.length > 0
+      ? liveSellers.map((s, i) => {
+          const personName = [s.user?.person?.firstName, s.user?.person?.lastName]
+            .filter(Boolean)
+            .join(" ");
+          const displayName = personName || s.name || s.slug || "Verified Expert";
+          return {
+            id: s.id || `live-exp-${i}`,
+            slug: s.slug || s.id || "jitender-singh",
+            company: s.organization?.name || s.headline || "ROOFIN PARTNER",
+            agent: displayName,
+            avatarSrc: resolveSellerImageUrl(
+              s.logoUrl || s.user?.person?.avatarUrl,
+              avatarPool[i % avatarPool.length]
+            ),
+            sellerType: s.sellerType,
+          };
+        })
+      : fallbackExperts;
 
   return (
     <section className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 font-poppins">
@@ -115,7 +160,11 @@ export const AllPropertyExpertsGrid = () => {
 
             {/* Solid Blue View Profile Button */}
             <Link
-              href="/s/agent/jitender-singh"
+              href={
+                exp.sellerType === "ORGANIZATION"
+                  ? `/s/builder/${encodeURIComponent(exp.slug)}`
+                  : `/s/agent/${encodeURIComponent(exp.slug)}`
+              }
               className="w-full mt-2.5 py-2 bg-[#1865F2] hover:bg-[#1250C4] text-white text-[11px] font-bold rounded-xl transition-all shadow-2xs cursor-pointer text-center"
             >
               View Profile

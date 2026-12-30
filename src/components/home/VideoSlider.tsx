@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import { Play, MapPin, X } from "lucide-react";
+import { usePropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 
 interface ThumbnailItem {
   id: string;
@@ -191,15 +193,41 @@ const ROW_3_ITEMS: ThumbnailItem[] = [
 export const VideoSlider = () => {
   const [hoveredItem, setHoveredItem] = useState<ThumbnailItem | null>(null);
   const [selectedVideo, setSelectedVideo] = useState<ThumbnailItem | null>(null);
+  const { data: apiListRes } = usePropertiesQuery({ limit: 9 });
 
-  const displayBhk = hoveredItem ? hoveredItem.bhk : "3 BHK Apartments";
-  const displayProject = hoveredItem ? hoveredItem.project : "NBCC Aspire Silicon City";
-  const displayLocation = hoveredItem ? hoveredItem.location : "Sector 76, Noida";
+  const { row1Items, row2Items, row3Items } = useMemo(() => {
+    const live = (apiListRes?.data?.data ?? []).map(mapApiPropertyToUi);
+    if (live.length === 0) {
+      return { row1Items: ROW_1_ITEMS, row2Items: ROW_2_ITEMS, row3Items: ROW_3_ITEMS };
+    }
+    const enrich = (items: ThumbnailItem[], offset: number) =>
+      items.map((item, i) => {
+        const prop = live[(i + offset) % live.length];
+        return {
+          ...item,
+          image: prop.images?.[0] || item.image,
+          title: prop.title || item.title,
+          bhk: prop.beds ? `${prop.beds} BHK ${prop.type || "Apartments"}` : item.bhk,
+          project: prop.title || item.project,
+          location: prop.location || prop.city || item.location,
+          videoUrl: prop.videoUrl || item.videoUrl,
+        };
+      });
+    return {
+      row1Items: enrich(ROW_1_ITEMS, 0),
+      row2Items: enrich(ROW_2_ITEMS, 2),
+      row3Items: enrich(ROW_3_ITEMS, 4),
+    };
+  }, [apiListRes]);
+
+  const displayBhk = hoveredItem ? hoveredItem.bhk : row1Items[0]?.bhk || "3 BHK Apartments";
+  const displayProject = hoveredItem ? hoveredItem.project : row1Items[0]?.project || "NBCC Aspire Silicon City";
+  const displayLocation = hoveredItem ? hoveredItem.location : row1Items[0]?.location || "Sector 76, Noida";
 
   // Duplicate arrays for smooth infinite seamless scrolling
-  const fullRow1 = [...ROW_1_ITEMS, ...ROW_1_ITEMS, ...ROW_1_ITEMS];
-  const fullRow2 = [...ROW_2_ITEMS, ...ROW_2_ITEMS, ...ROW_2_ITEMS];
-  const fullRow3 = [...ROW_3_ITEMS, ...ROW_3_ITEMS, ...ROW_3_ITEMS];
+  const fullRow1 = [...row1Items, ...row1Items, ...row1Items];
+  const fullRow2 = [...row2Items, ...row2Items, ...row2Items];
+  const fullRow3 = [...row3Items, ...row3Items, ...row3Items];
 
   return (
     <section className="relative mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-10 sm:py-14 overflow-hidden">

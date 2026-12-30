@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useIsMounted } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import { X, Gift, CheckCircle2, Copy, Check, Sparkles, Tag, ArrowRight } from "lucide-react";
 import toast from "react-hot-toast";
@@ -38,7 +39,7 @@ const availableOffers = [
 ];
 
 export const ClaimOfferModal = ({ isOpen, onClose }: ClaimOfferModalProps) => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsMounted();
   const [selectedOffer, setSelectedOffer] = useState(availableOffers[0].id);
   const [mobile, setMobile] = useState("");
   const [name, setName] = useState("");
@@ -46,21 +47,23 @@ export const ClaimOfferModal = ({ isOpen, onClose }: ClaimOfferModalProps) => {
   const [copied, setCopied] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const handleClose = () => {
+    setClaimedCode(null);
+    setCopied(false);
+    onClose();
+  };
 
   useEffect(() => {
-    if (!isOpen) {
-      setClaimedCode(null);
-      setCopied(false);
-      return;
-    }
+    if (!isOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        setClaimedCode(null);
+        setCopied(false);
+        onClose();
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
@@ -134,7 +137,7 @@ export const ClaimOfferModal = ({ isOpen, onClose }: ClaimOfferModalProps) => {
   return createPortal(
     <div
       className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
-      onClick={onClose}
+      onClick={handleClose}
       aria-modal="true"
       role="dialog"
     >
@@ -147,7 +150,7 @@ export const ClaimOfferModal = ({ isOpen, onClose }: ClaimOfferModalProps) => {
 
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleClose}
           className="absolute top-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
           aria-label="Close"
         >

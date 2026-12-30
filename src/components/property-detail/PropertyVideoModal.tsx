@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useIsMounted } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
@@ -99,14 +100,10 @@ export const PropertyVideoModal = ({
   title = "Property Virtual Tour",
   location = "Noida Expressway",
 }: PropertyVideoModalProps) => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsMounted();
   const [activeMode, setActiveMode] = useState<"video" | "360">("video");
   const [activeRoomIndex, setActiveRoomIndex] = useState(0);
   const [isSiteVisitBooked, setIsSiteVisitBooked] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!isOpen) return;

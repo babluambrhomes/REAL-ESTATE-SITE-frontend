@@ -141,7 +141,11 @@ export const PropertyDetailHero = ({
   const isPropertyCompared = isCompared(propertyId);
 
   // Live Distance Calculation
-  const [distanceText, setDistanceText] = useState<string>("Calculating...");
+  const [distanceText, setDistanceText] = useState<string>(() =>
+    typeof window !== "undefined" && typeof navigator !== "undefined" && navigator.geolocation
+      ? "Calculating..."
+      : "15.1 km Away"
+  );
 
   useEffect(() => {
     // Property Target Coordinates (Default: Noida Sector 103 / 76 coordinates if not in property)
@@ -173,8 +177,6 @@ export const PropertyDetailHero = ({
         },
         { timeout: 1200, maximumAge: 300000 }
       );
-    } else {
-      setDistanceText("15.1 km Away");
     }
   }, [property.coordinates]);
 

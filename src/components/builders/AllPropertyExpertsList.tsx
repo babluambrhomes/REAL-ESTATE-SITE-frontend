@@ -3,10 +3,17 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { Star, MoreVertical, ChevronLeft, ChevronRight, User } from "lucide-react";
+import {
+  sellerApi,
+  type SellerProfile,
+} from "@/lib/features/seller/sellerApi";
 
 interface ExpertItem {
   id: string;
+  slug: string;
+  sellerType?: string;
   company: string;
   agent: string;
   location: string;
@@ -25,6 +32,22 @@ interface ExpertItem {
 export const AllPropertyExpertsList = () => {
   const [currentPage, setCurrentPage] = useState(1);
 
+  const { data: liveSellers = [] } = useQuery<SellerProfile[]>({
+    queryKey: ["public-sellers", "list", currentPage],
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listPublicSellers({ page: currentPage, limit: 10 });
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
   const baseExpert = {
     company: "Gaursons India",
     agent: "Amit Sharma",
@@ -41,11 +64,44 @@ export const AllPropertyExpertsList = () => {
     logoText: "GAURS\nyour own world",
   };
 
-  // 11 identical expert items as requested
-  const experts: ExpertItem[] = Array.from({ length: 11 }, (_, i) => ({
+  const fallbackExperts: ExpertItem[] = Array.from({ length: 11 }, (_, i) => ({
     id: `exp-${i + 1}`,
+    slug: "jitender-singh",
     ...baseExpert,
   }));
+
+  const experts: ExpertItem[] =
+    liveSellers.length > 0
+      ? liveSellers.map((s, i) => {
+          const personName = [s.user?.person?.firstName, s.user?.person?.lastName]
+            .filter(Boolean)
+            .join(" ");
+          const companyName = s.organization?.name || personName || s.name || "Verified Partner";
+          const cityText = [s.city, s.state].filter(Boolean).join(" • ") || "Delhi NCR";
+          return {
+            id: s.id || `live-list-${i}`,
+            slug: s.slug || s.id || "jitender-singh",
+            sellerType: s.sellerType,
+            company: companyName,
+            agent: personName || s.name || "Property Advisor",
+            location: cityText,
+            rating: s.averageRating ? Number(s.averageRating) : 4.8,
+            reviews: s.ratingCount || 0,
+            specialty: s.headline || "Verified Real Estate Partner on Roofin",
+            experience: s.experienceYears ? `${s.experienceYears} Years` : "Verified",
+            listings: `${s._count?.properties ?? 0} Listing`,
+            expertise: s.specializations?.length
+              ? s.specializations.join(", ")
+              : "Residential, Commercial, Plots",
+            operatesIn: s.city || "Delhi NCR",
+            available: true,
+            responseTime: s.responseTimeMinutes
+              ? `Responds In ~ ${s.responseTimeMinutes} Min`
+              : "Responds Quickly",
+            logoText: companyName,
+          };
+        })
+      : fallbackExperts;
 
   return (
     <section className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-8 font-poppins">
@@ -192,7 +248,11 @@ export const AllPropertyExpertsList = () => {
               {/* Action Buttons */}
               <div className="w-full space-y-2 pt-1.5">
                 <Link
-                  href="/s/agent/jitender-singh"
+                  href={
+                    exp.sellerType === "ORGANIZATION"
+                      ? `/s/builder/${encodeURIComponent(exp.slug)}`
+                      : `/s/agent/${encodeURIComponent(exp.slug)}`
+                  }
                   className="w-full py-1.5 bg-white hover:bg-blue-50 text-[#1865F2] border border-[#1865F2] text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-2xs block text-center"
                 >
                   View Profile

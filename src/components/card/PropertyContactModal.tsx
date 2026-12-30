@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import {
@@ -16,6 +16,7 @@ import {
   Send,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { propertyApi } from "@/lib/features/property/propertyApi";
 
 interface PropertyContactModalProps {
   isOpen: boolean;
@@ -36,16 +37,16 @@ export const PropertyContactModal = ({
   onClose,
   property,
 }: PropertyContactModalProps) => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [timeSlot, setTimeSlot] = useState("Immediate (Within 15 mins)");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Lock body scroll and listen for ESC key
   useEffect(() => {
@@ -71,7 +72,7 @@ export const PropertyContactModal = ({
     `Hi, I am interested in ${property.title || "this property"} in ${property.location || "Noida"}. Please share more details.`
   )}`;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanMobile = mobile.trim();
     if (!name.trim()) {
@@ -84,8 +85,15 @@ export const PropertyContactModal = ({
     }
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      // Save request to localStorage so it syncs with User Dashboard
+    try {
+      await propertyApi.submitEnquiry({
+        name: name.trim(),
+        email: `buyer${cleanMobile.slice(-6)}@roofin.in`,
+        phone: `+91${cleanMobile}`,
+        message: `Callback requested for ${property.title || "Property"} (${timeSlot || "Immediate"})`,
+        propertyId: typeof property.id === "string" ? property.id : undefined,
+      });
+
       try {
         const existing = JSON.parse(localStorage.getItem("roofin_callback_requests") || "[]");
         existing.unshift({
@@ -103,10 +111,13 @@ export const PropertyContactModal = ({
         localStorage.setItem("roofin_callback_requests", JSON.stringify(existing));
       } catch {}
 
-      setIsSubmitting(false);
       setSubmitted(true);
       toast.success("Callback request submitted! Our dealer will contact you shortly.");
-    }, 600);
+    } catch {
+      toast.error("Could not submit callback request. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return createPortal(

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useIsMounted } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -37,16 +38,12 @@ export const PropertyReportModal = ({
   onClose,
   property,
 }: PropertyReportModalProps) => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsMounted();
   const [selectedReason, setSelectedReason] = useState(REPORT_REASONS[0].id);
   const [details, setDetails] = useState("");
   const [contact, setContact] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [reportedRef, setReportedRef] = useState<string | null>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Lock body scroll and ESC key
   useEffect(() => {

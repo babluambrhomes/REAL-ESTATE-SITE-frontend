@@ -1,7 +1,11 @@
 "use client";
 
+import { useMemo } from "react";
 import Image from "next/image";
 import { MapPin, ArrowUpRight } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { propertyApi, type ApiProperty } from "@/lib/features/property/propertyApi";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 
 export interface ComparePair {
   id: string;
@@ -14,6 +18,7 @@ export interface ComparePair {
     bhk: string;
     area: string;
     image: string;
+    variantId?: string;
   };
   prop2: {
     id: string;
@@ -24,6 +29,7 @@ export interface ComparePair {
     bhk: string;
     area: string;
     image: string;
+    variantId?: string;
   };
 }
 
@@ -32,7 +38,64 @@ interface CompareLikedPairsProps {
 }
 
 export const CompareLikedPairs = ({ onComparePair }: CompareLikedPairsProps) => {
-  const pairs: ComparePair[] = [
+  const { data: suggestedRaw = [] } = useQuery<ApiProperty[]>({
+    queryKey: ["compare", "suggest-pairs"],
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await propertyApi.suggestComparePairs();
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.properties)) return raw.properties;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const pairs: ComparePair[] = useMemo(() => {
+    const mapped = suggestedRaw.map(mapApiPropertyToUi);
+    if (mapped.length >= 2) {
+      const generated: ComparePair[] = [];
+      for (let i = 0; i + 1 < mapped.length && generated.length < 4; i += 2) {
+        const a = mapped[i];
+        const b = mapped[i + 1];
+        const varA = a.variants?.[0] as { id?: string } | undefined;
+        const varB = b.variants?.[0] as { id?: string } | undefined;
+        generated.push({
+          id: `live-pair-${i}`,
+          prop1: {
+            id: String(a.id),
+            variantId: varA?.id,
+            title: a.title,
+            location: a.location,
+            status: a.infoChips?.[2]?.value || "Verified",
+            price: a.price,
+            bhk: a.beds ? `${a.beds} BHK` : a.type || "Apartment",
+            area: a.infoChips?.[0]?.value || "—",
+            image: a.images?.[0] || "/images/properties/villa-popular-figma.jpg",
+          },
+          prop2: {
+            id: String(b.id),
+            variantId: varB?.id,
+            title: b.title,
+            location: b.location,
+            status: b.infoChips?.[2]?.value || "Verified",
+            price: b.price,
+            bhk: b.beds ? `${b.beds} BHK` : b.type || "Apartment",
+            area: b.infoChips?.[0]?.value || "—",
+            image:
+              b.images?.[0] ||
+              "https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=800&q=80",
+          },
+        });
+      }
+      if (generated.length > 0) return generated;
+    }
+    return [
     {
       id: "pair-1",
       prop1: {
@@ -126,6 +189,7 @@ export const CompareLikedPairs = ({ onComparePair }: CompareLikedPairsProps) => 
       },
     },
   ];
+  }, [suggestedRaw]);
 
   return (
     <section className="w-full max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-8 font-poppins">

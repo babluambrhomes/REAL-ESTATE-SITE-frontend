@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef } from "react";
-import Image from "next/image";
+import { useMemo, useRef } from "react";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { sellerApi, type SellerProfile } from "@/lib/features/seller/sellerApi";
 
 interface BrokerCompany {
   id: string;
@@ -11,53 +13,112 @@ interface BrokerCompany {
   location: string;
   bgColor: string;
   accentColor: string;
+  href: string;
 }
 
 export const TopBrokerCompanies = () => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  const companies: BrokerCompany[] = [
-    {
-      id: "bc-1",
-      name: "ORBIT",
-      tagline: "Estates and properties",
-      location: "Delhi NCR",
-      bgColor: "bg-slate-100 text-slate-900 border border-slate-200",
-      accentColor: "#475569",
+  const { data: liveSellers = [] } = useQuery<SellerProfile[]>({
+    queryKey: ["public-sellers", "broker-companies"],
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listPublicSellers({ limit: 8 });
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
     },
-    {
-      id: "bc-2",
-      name: "ORBIT",
-      tagline: "Estates and properties",
-      location: "Delhi NCR",
-      bgColor: "bg-[#0B0F19] text-[#F59E0B]",
-      accentColor: "#000000",
-    },
-    {
-      id: "bc-3",
-      name: "ORBIT",
-      tagline: "Estates and properties",
-      location: "Delhi NCR",
-      bgColor: "bg-[#7F1D1D] text-[#FBBF24]",
-      accentColor: "#991B1B",
-    },
-    {
-      id: "bc-4",
-      name: "ORBIT",
-      tagline: "Estates and properties",
-      location: "Delhi NCR",
-      bgColor: "bg-[#1E40AF] text-[#93C5FD]",
-      accentColor: "#1D4ED8",
-    },
-    {
-      id: "bc-5",
-      name: "ORBIT",
-      tagline: "Estates and properties",
-      location: "Delhi NCR",
-      bgColor: "bg-[#B45309] text-[#FEF3C7]",
-      accentColor: "#D97706",
-    },
-  ];
+  });
+
+  const companies: BrokerCompany[] = useMemo(() => {
+    const palettes = [
+      { bgColor: "bg-slate-100 text-slate-900 border border-slate-200", accentColor: "#475569" },
+      { bgColor: "bg-[#0B0F19] text-[#F59E0B]", accentColor: "#000000" },
+      { bgColor: "bg-[#7F1D1D] text-[#FBBF24]", accentColor: "#991B1B" },
+      { bgColor: "bg-[#1E40AF] text-[#93C5FD]", accentColor: "#1D4ED8" },
+      { bgColor: "bg-[#B45309] text-[#FEF3C7]", accentColor: "#D97706" },
+    ];
+
+    if (liveSellers.length > 0) {
+      return liveSellers.map((seller, idx) => {
+        const style = palettes[idx % palettes.length];
+        const name =
+          seller.organization?.name ||
+          seller.name ||
+          [seller.user?.person?.firstName, seller.user?.person?.lastName]
+            .filter(Boolean)
+            .join(" ") ||
+          "Roofin Partner";
+        const slugOrId = seller.slug || seller.id;
+        return {
+          id: seller.id,
+          name,
+          tagline: seller.headline || "Estates and properties",
+          location: seller.city || seller.state || "Delhi NCR",
+          bgColor: style.bgColor,
+          accentColor: style.accentColor,
+          href:
+            seller.sellerType === "ORGANIZATION"
+              ? `/builder/${encodeURIComponent(slugOrId)}`
+              : `/s/agent/${encodeURIComponent(slugOrId)}`,
+        };
+      });
+    }
+
+    return [
+      {
+        id: "bc-1",
+        name: "ORBIT",
+        tagline: "Estates and properties",
+        location: "Delhi NCR",
+        bgColor: "bg-slate-100 text-slate-900 border border-slate-200",
+        accentColor: "#475569",
+        href: "/builders",
+      },
+      {
+        id: "bc-2",
+        name: "ORBIT",
+        tagline: "Estates and properties",
+        location: "Delhi NCR",
+        bgColor: "bg-[#0B0F19] text-[#F59E0B]",
+        accentColor: "#000000",
+        href: "/builders",
+      },
+      {
+        id: "bc-3",
+        name: "ORBIT",
+        tagline: "Estates and properties",
+        location: "Delhi NCR",
+        bgColor: "bg-[#7F1D1D] text-[#FBBF24]",
+        accentColor: "#991B1B",
+        href: "/builders",
+      },
+      {
+        id: "bc-4",
+        name: "ORBIT",
+        tagline: "Estates and properties",
+        location: "Delhi NCR",
+        bgColor: "bg-[#1E40AF] text-[#93C5FD]",
+        accentColor: "#1D4ED8",
+        href: "/builders",
+      },
+      {
+        id: "bc-5",
+        name: "ORBIT",
+        tagline: "Estates and properties",
+        location: "Delhi NCR",
+        bgColor: "bg-[#B45309] text-[#FEF3C7]",
+        accentColor: "#D97706",
+        href: "/builders",
+      },
+    ];
+  }, [liveSellers]);
 
   const scroll = (direction: "left" | "right") => {
     if (scrollRef.current) {
@@ -134,13 +195,13 @@ export const TopBrokerCompanies = () => {
             </div>
 
             {/* View Company Link */}
-            <button
-              type="button"
+            <Link
+              href={comp.href}
               className="mt-3 text-[11px] font-bold text-[#1865F2] hover:text-[#1250C4] flex items-center gap-1 cursor-pointer transition-colors text-left"
             >
               <span>View Company</span>
               <ArrowRight className="w-3 h-3" />
-            </button>
+            </Link>
           </div>
         ))}
       </div>

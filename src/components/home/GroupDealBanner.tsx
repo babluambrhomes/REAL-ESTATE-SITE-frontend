@@ -23,10 +23,12 @@ import {
   Sparkles,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { propertyApi } from "@/lib/features/property/propertyApi";
 
 export const GroupDealBanner = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formSubmitted, setFormSubmitted] = useState(false);
+  const [bookingRef, setBookingRef] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
@@ -43,6 +45,19 @@ export const GroupDealBanner = () => {
     setIsSubmitting(true);
 
     try {
+      const listRes = await propertyApi.getProperties({ limit: 1 }).catch(() => null);
+      const firstProp = listRes?.data?.data?.[0];
+      if (firstProp?.id) {
+        await propertyApi
+          .submitEnquiry({
+            name: formData.name.trim(),
+            email: formData.email.trim() || "groupdeal@roofin.com",
+            phone: formData.phone.trim(),
+            propertyId: firstProp.id,
+            message: `Exclusive Group Deal Inquiry (${formData.name.trim()}, ${formData.phone.trim()})`,
+          })
+          .catch(() => null);
+      }
       const newEnquiry = {
         id: `deal-${Date.now()}`,
         propertyTitle: "Exclusive Group Deal: Aspire Silicon City",
@@ -68,6 +83,7 @@ export const GroupDealBanner = () => {
       console.warn("Could not save deal enquiry to localStorage:", err);
     }
 
+    setBookingRef(`ROOFIN-GD-${Math.floor(1000 + Math.random() * 9000)}`);
     setIsSubmitting(false);
     setFormSubmitted(true);
     toast.success("Group deal registered successfully!");
@@ -594,7 +610,7 @@ export const GroupDealBanner = () => {
                 </div>
 
                 <div className="inline-block rounded-xl bg-slate-100 px-4 py-2 text-xs font-mono font-bold text-slate-800">
-                  Booking Reference: ROOFIN-GD-{Math.floor(1000 + Math.random() * 9000)}
+                  Booking Reference: {bookingRef || "ROOFIN-GD-0000"}
                 </div>
 
                 <div className="pt-2 flex flex-col sm:flex-row gap-2">

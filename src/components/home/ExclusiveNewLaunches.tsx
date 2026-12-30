@@ -8,6 +8,8 @@ import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
 import type { Property } from "@/types";
 import type { Swiper as SwiperType } from "swiper";
 import { Swiper, SwiperSlide } from "swiper/react";
+import { useSearchPropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 
 import "swiper/css";
 
@@ -236,9 +238,29 @@ export const ExclusiveNewLaunches = ({
   const [localityOffset, setLocalityOffset] = useState<number>(0);
 
   const swiperRef = useRef<SwiperType | null>(null);
+  const { data: searchRes } = useSearchPropertiesQuery({ limit: 20, sort: "newest" });
 
-  // Sequence of Properties starting with active locality on the LEFT and next locality on the RIGHT
+  // Sequence of Properties: live API listings matching active locality first, then fallback
   const currentProperties = useMemo(() => {
+    const liveMapped =
+      initialProjects && initialProjects.length > 0
+        ? initialProjects
+        : (searchRes?.data?.data ?? []).map(mapApiPropertyToUi);
+
+    const activeLocObj = ALL_LOCALITIES.find((loc) => loc.id === activeLocality);
+    const locTerm = (activeLocObj?.name || "")
+      .replace("...", "")
+      .toLowerCase()
+      .split(" ")[0];
+
+    if (liveMapped.length > 0) {
+      const matching = liveMapped.filter((item) =>
+        `${item.location} ${item.city} ${item.title}`.toLowerCase().includes(locTerm)
+      );
+      const rest = liveMapped.filter((item) => !matching.includes(item));
+      return [...matching, ...rest];
+    }
+
     const activeIdx = ALL_LOCALITIES.findIndex((loc) => loc.id === activeLocality);
     const startIdx = activeIdx >= 0 ? activeIdx : 0;
 
@@ -251,7 +273,7 @@ export const ExclusiveNewLaunches = ({
       }
     }
     return list;
-  }, [activeLocality]);
+  }, [activeLocality, initialProjects, searchRes]);
 
   const getImageUrl = (imagePath?: string | null, fallbackIndex: number = 0) => {
     const backupList = [
@@ -567,7 +589,11 @@ export const ExclusiveNewLaunches = ({
                       {/* BOTTOM SECTION: KNOW MORE BUTTON (FIGMA MATCHING SOLID BLUE) */}
                       <div>
                         <Link
-                          href={project.id ? `/properties/${project.id}` : `/properties/${encodeURIComponent(project.title)}`}
+                          href={
+                            project.slug || project.id
+                              ? `/properties/${encodeURIComponent(String(project.slug || project.id))}`
+                              : `/properties/${encodeURIComponent(project.title)}`
+                          }
                           className="inline-flex items-center gap-1.5 rounded-[7px] bg-gradient-to-r from-[#163C8F] via-[#1D4EB8] to-[#235EE0] hover:brightness-110 active:scale-[0.98] px-3.5 py-1.5 text-[11.5px] sm:text-[12px] font-medium text-white shadow-sm transition-all cursor-pointer leading-none"
                         >
                           <span>Know More</span>

@@ -114,38 +114,41 @@ export const ListingsFilterBar = () => {
     return new Set(currentBhk.split(",").map((s) => s.trim()).filter(Boolean));
   }, [currentBhk]);
 
-  // Temporary custom budget state while dropdown is open
-  const [tempMin, setTempMin] = useState<number>(() => {
-    if (currentMinPrice) {
-      const n = Number(currentMinPrice);
-      return n > 10000 ? Math.round(n / 100000) : n;
-    }
-    return 0;
-  });
-  const [tempMax, setTempMax] = useState<number>(() => {
-    if (currentMaxPrice) {
-      const n = Number(currentMaxPrice);
-      return n > 10000 ? Math.round(n / 100000) : n;
-    }
-    return 10000;
-  });
+  const budgetQueryKey = `${currentMinPrice}|${currentMaxPrice}`;
+  const defaultTempMin = currentMinPrice
+    ? (() => {
+        const n = Number(currentMinPrice);
+        return n > 10000 ? Math.round(n / 100000) : n;
+      })()
+    : 0;
+  const defaultTempMax = currentMaxPrice
+    ? (() => {
+        const n = Number(currentMaxPrice);
+        return n > 10000 ? Math.round(n / 100000) : n;
+      })()
+    : 10000;
 
-  // Sync temp budget when URL changes
-  useEffect(() => {
-    if (currentMinPrice) {
-      const n = Number(currentMinPrice);
-      setTempMin(n > 10000 ? Math.round(n / 100000) : n);
-    } else {
-      setTempMin(0);
-    }
+  const [budgetDraft, setBudgetDraft] = useState<{
+    key: string;
+    min: number;
+    max: number;
+  } | null>(null);
 
-    if (currentMaxPrice) {
-      const n = Number(currentMaxPrice);
-      setTempMax(n > 10000 ? Math.round(n / 100000) : n);
-    } else {
-      setTempMax(10000);
-    }
-  }, [currentMinPrice, currentMaxPrice]);
+  const tempMin = budgetDraft?.key === budgetQueryKey ? budgetDraft.min : defaultTempMin;
+  const tempMax = budgetDraft?.key === budgetQueryKey ? budgetDraft.max : defaultTempMax;
+
+  const setTempMin = (val: number) =>
+    setBudgetDraft((prev) => ({
+      key: budgetQueryKey,
+      min: val,
+      max: prev?.key === budgetQueryKey ? prev.max : defaultTempMax,
+    }));
+  const setTempMax = (val: number) =>
+    setBudgetDraft((prev) => ({
+      key: budgetQueryKey,
+      min: prev?.key === budgetQueryKey ? prev.min : defaultTempMin,
+      max: val,
+    }));
 
   // Close dropdown on outside click
   useEffect(() => {

@@ -1,7 +1,14 @@
 "use client";
 
+import { useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import {
+  resolveSellerImageUrl,
+  sellerApi,
+  type SellerProfile,
+} from "@/lib/features/seller/sellerApi";
 
 const AGENTS_BUILDERS = [
   {
@@ -47,6 +54,54 @@ const AGENTS_BUILDERS = [
 ];
 
 export const TopAgents = () => {
+  const { data: liveSellers = [] } = useQuery<SellerProfile[]>({
+    queryKey: ["public-sellers", "home-top"],
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listPublicSellers({ limit: 5 });
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const displayItems = useMemo(() => {
+    if (liveSellers.length === 0) return AGENTS_BUILDERS;
+    return liveSellers.slice(0, 5).map((seller, idx) => {
+      const fullName =
+        [seller.user?.person?.firstName, seller.user?.person?.lastName]
+          .filter(Boolean)
+          .join(" ") ||
+        seller.name ||
+        seller.organization?.name ||
+        "Roofin Partner";
+      const isBuilder = seller.sellerType === "ORGANIZATION";
+      const slugOrId = seller.slug || seller.id;
+      const fallback = AGENTS_BUILDERS[idx % AGENTS_BUILDERS.length];
+      const avatar = resolveSellerImageUrl(
+        seller.user?.person?.avatarUrl || seller.logoUrl,
+        fallback.image
+      );
+      return {
+        type: isBuilder ? "builder" : "agent",
+        name: fullName,
+        designation: seller.headline || (seller.city ? `Expert · ${seller.city}` : "Property Advisor"),
+        company: seller.organization?.name || seller.name || "ROOFIN PARTNER",
+        image: avatar,
+        bgCircle: fallback.bgCircle,
+        href: isBuilder
+          ? `/builder/${encodeURIComponent(slugOrId)}`
+          : `/s/agent/${encodeURIComponent(slugOrId)}`,
+      };
+    });
+  }, [liveSellers]);
+
   return (
     <section className="relative mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-10 sm:py-12">
       {/* Header (Matches Figma Screenshot) */}
@@ -61,7 +116,7 @@ export const TopAgents = () => {
 
       {/* 5 Cards Row matching screenshot 1:1 */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4.5 sm:gap-5">
-        {AGENTS_BUILDERS.map((person, index) => (
+        {displayItems.map((person, index) => (
           <Link
             key={index}
             href={person.href}

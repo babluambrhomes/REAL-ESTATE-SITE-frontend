@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { useAppSelector } from "@/store/hooks";
@@ -20,15 +20,11 @@ export const PostPropertyQuickForm = () => {
   const [category, setCategory] = useState<PropertyCategory>("residential");
   const [intent, setIntent] = useState<IntentType>("rent");
   const [subType, setSubType] = useState<string>("Flat/Apartment");
-  const [mobileNumber, setMobileNumber] = useState("");
+  const [mobileOverride, setMobileOverride] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isWizardOpen, setIsWizardOpen] = useState(false);
 
-  useEffect(() => {
-    if (user?.phone && !mobileNumber) {
-      setMobileNumber(user.phone.replace(/^\+91/, ""));
-    }
-  }, [user, mobileNumber]);
+  const mobileNumber = mobileOverride ?? (user?.phone ? user.phone.replace(/^\+91/, "") : "");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -298,7 +294,7 @@ export const PostPropertyQuickForm = () => {
                   maxLength={10}
                   placeholder="Enter your number"
                   value={mobileNumber}
-                  onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) => setMobileOverride(e.target.value.replace(/\D/g, ""))}
                   className="w-full bg-transparent pl-2.5 text-[12.5px] text-slate-800 placeholder:text-slate-400 focus:outline-none font-normal"
                 />
               </div>

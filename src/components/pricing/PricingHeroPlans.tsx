@@ -1,21 +1,107 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Check, Plus, Diamond, Sparkles } from "lucide-react";
+import { Check, Plus, Diamond } from "lucide-react";
+import { useAppSelector } from "@/store/hooks";
+import {
+  extractMonetizationList,
+  formatPlanPriceInr,
+  monetizationApi,
+  type AddOnItem,
+  type SubscriptionPlanItem,
+} from "@/lib/features/monetization/monetizationApi";
 
 export const PricingHeroPlans = () => {
   const router = useRouter();
+  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
 
-  const handleSelectPlan = (planName: string) => {
+  const apiCycle = billingCycle === "monthly" ? "MONTHLY" : "YEARLY";
+
+  const { data: livePlans = [] } = useQuery<SubscriptionPlanItem[]>({
+    queryKey: ["public-monetization-plans", apiCycle],
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await monetizationApi.listPublicPlans({
+          page: 1,
+          limit: 10,
+          billingCycle: apiCycle,
+        });
+        return extractMonetizationList<SubscriptionPlanItem>(res).filter(
+          (p) => p.isActive !== false
+        );
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const { data: liveAddOns = [] } = useQuery<AddOnItem[]>({
+    queryKey: ["public-monetization-addons"],
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await monetizationApi.listPublicAddOns({ page: 1, limit: 10 });
+        return extractMonetizationList<AddOnItem>(res).filter((a) => a.isActive !== false);
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const subscribeMutation = useMutation({
+    mutationFn: async (plan: SubscriptionPlanItem) => {
+      const priceNum = Number(plan.price ?? 0);
+      if (priceNum > 0) {
+        return monetizationApi.createPaymentOrder({
+          purpose: "SUBSCRIPTION",
+          planId: plan.id,
+          idempotencyKey: `web-plan-${plan.id}-${Date.now()}`,
+        });
+      }
+      return monetizationApi.subscribePlan({ planId: plan.id, autoRenew: true });
+    },
+    onSuccess: (_res, plan) => {
+      toast.success(`Selected ${plan.name} Plan (${billingCycle})! Redirecting to post your property...`);
+      setTimeout(() => {
+        router.push(`/post-property?plan=${encodeURIComponent(plan.code || plan.name)}&billing=${billingCycle}`);
+      }, 600);
+    },
+    onError: (err: unknown) => {
+      const apiErr = err as { response?: { data?: { message?: string } } };
+      toast.error(apiErr?.response?.data?.message || "Could not process plan selection.");
+    },
+  });
+
+  const matchedPlans = useMemo(() => {
+    const sorted = [...livePlans].sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+    return {
+      free: sorted.find((p) => Number(p.price ?? 0) === 0 || p.code.toLowerCase().includes("free")) ?? sorted[0] ?? null,
+      basic: sorted.find((p) => p.code.toLowerCase().includes("basic") || p.name.toLowerCase().includes("basic")) ?? sorted[1] ?? null,
+      advanced: sorted.find((p) => p.code.toLowerCase().includes("adv") || p.code.toLowerCase().includes("pro")) ?? sorted[2] ?? null,
+      plus: sorted.find((p) => p.code.toLowerCase().includes("plus") || p.code.toLowerCase().includes("ent")) ?? sorted[3] ?? null,
+    };
+  }, [livePlans]);
+
+  const handleSelectPlan = (planName: string, livePlan?: SubscriptionPlanItem | null) => {
     setSelectedPlan(planName);
-    toast.success(`Selected ${planName} Plan (${billingCycle})! Redirecting to post your property...`);
+    if (livePlan?.id && isAuthenticated) {
+      subscribeMutation.mutate(livePlan);
+      return;
+    }
+    toast.success(`Selected ${livePlan?.name || planName} Plan (${billingCycle})! Redirecting to post your property...`);
     setTimeout(() => {
-      router.push(`/post-property?plan=${planName.toLowerCase()}&billing=${billingCycle}`);
+      router.push(
+        `/post-property?plan=${encodeURIComponent((livePlan?.code || planName).toLowerCase())}&billing=${billingCycle}`
+      );
     }, 600);
   };
 
@@ -102,13 +188,15 @@ export const PricingHeroPlans = () => {
                   <div className="w-7 h-7 rounded-full bg-[#1865F2] text-white flex items-center justify-center font-bold shadow-2xs">
                     <Plus className="w-4 h-4 stroke-[3]" />
                   </div>
-                  <span className="text-xl font-black text-[#0B132B]">Free</span>
+                  <span className="text-xl font-black text-[#0B132B]">
+                    {matchedPlans.free?.name || "Free"}
+                  </span>
                 </div>
 
                 {/* Price Block */}
                 <div className="flex items-baseline gap-2 mb-1">
                   <span className="text-3xl sm:text-[36px] font-black text-[#0B132B] tracking-tight">
-                    ₹00
+                    {matchedPlans.free ? formatPlanPriceInr(matchedPlans.free.price) : "₹00"}
                   </span>
                   <div className="text-left">
                     <span className="text-xs line-through text-slate-400 font-medium block leading-none">
@@ -121,18 +209,21 @@ export const PricingHeroPlans = () => {
                 </div>
 
                 <p className="text-xs text-slate-500 font-medium mb-6">
-                  For solo entrepreneurs
+                  {matchedPlans.free?.description || "For solo entrepreneurs"}
                 </p>
 
                 {/* Features List */}
                 <ul className="space-y-3 pt-2">
-                  {[
-                    "Up to 3 Property Listings",
-                    "Lead Enquiries",
-                    "Basic CRM Access",
-                    "Performance Insights",
-                    "Premium Profile",
-                  ].map((feat, i) => (
+                  {(matchedPlans.free?.features?.length
+                    ? matchedPlans.free.features
+                    : [
+                        "Up to 3 Property Listings",
+                        "Lead Enquiries",
+                        "Basic CRM Access",
+                        "Performance Insights",
+                        "Premium Profile",
+                      ]
+                  ).map((feat, i) => (
                     <li key={i} className="flex items-center gap-2.5 text-xs text-slate-700 font-medium">
                       <div className="w-4 h-4 rounded-full bg-[#1865F2] text-white flex items-center justify-center shrink-0 shadow-2xs">
                         <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -147,8 +238,9 @@ export const PricingHeroPlans = () => {
               <div className="pt-8">
                 <button
                   type="button"
-                  onClick={() => handleSelectPlan("Free")}
-                  className="w-full py-3 bg-gradient-to-r from-[#38BDF8] to-[#0284C7] hover:opacity-95 text-white text-xs font-bold rounded-lg shadow-[0_4px_14px_rgba(56,189,248,0.35)] transition-all cursor-pointer"
+                  disabled={subscribeMutation.isPending && selectedPlan === "Free"}
+                  onClick={() => handleSelectPlan("Free", matchedPlans.free)}
+                  className="w-full py-3 bg-gradient-to-r from-[#38BDF8] to-[#0284C7] hover:opacity-95 text-white text-xs font-bold rounded-lg shadow-[0_4px_14px_rgba(56,189,248,0.35)] transition-all cursor-pointer disabled:opacity-70"
                 >
                   Start 7 day free trial
                 </button>
@@ -168,13 +260,19 @@ export const PricingHeroPlans = () => {
                   <div className="w-7 h-7 rounded-full bg-[#1865F2] text-white flex items-center justify-center shadow-2xs">
                     <Diamond className="w-3.5 h-3.5 fill-current stroke-[1.5]" />
                   </div>
-                  <span className="text-xl font-black text-[#0B132B]">Basic</span>
+                  <span className="text-xl font-black text-[#0B132B]">
+                    {matchedPlans.basic?.name || "Basic"}
+                  </span>
                 </div>
 
                 {/* Price Block */}
                 <div className="flex items-baseline gap-2 mb-1">
                   <span className="text-3xl sm:text-[36px] font-black text-[#0B132B] tracking-tight">
-                    {billingCycle === "monthly" ? "₹5,999" : "₹4,799"}
+                    {matchedPlans.basic
+                      ? formatPlanPriceInr(matchedPlans.basic.price)
+                      : billingCycle === "monthly"
+                      ? "₹5,999"
+                      : "₹4,799"}
                   </span>
                   <div className="text-left">
                     <span className="text-xs line-through text-slate-400 font-medium block leading-none">
@@ -187,20 +285,23 @@ export const PricingHeroPlans = () => {
                 </div>
 
                 <p className="text-xs text-slate-500 font-medium mb-6">
-                  For solo entrepreneurs
+                  {matchedPlans.basic?.description || "For solo entrepreneurs"}
                 </p>
 
                 {/* Features List */}
                 <ul className="space-y-3 pt-2">
-                  {[
-                    "Everything in Free Trial",
-                    "Up to 10 Property Listings",
-                    "Qualified Leads",
-                    "Advanced CRM",
-                    "WhatsApp Integration",
-                    "Profile Analytics",
-                    "Email & Call Support",
-                  ].map((feat, i) => (
+                  {(matchedPlans.basic?.features?.length
+                    ? matchedPlans.basic.features
+                    : [
+                        "Everything in Free Trial",
+                        "Up to 10 Property Listings",
+                        "Qualified Leads",
+                        "Advanced CRM",
+                        "WhatsApp Integration",
+                        "Profile Analytics",
+                        "Email & Call Support",
+                      ]
+                  ).map((feat, i) => (
                     <li key={i} className="flex items-center gap-2.5 text-xs text-slate-700 font-medium">
                       <div className="w-4 h-4 rounded-full bg-[#1865F2] text-white flex items-center justify-center shrink-0 shadow-2xs">
                         <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -215,8 +316,9 @@ export const PricingHeroPlans = () => {
               <div className="pt-8">
                 <button
                   type="button"
-                  onClick={() => handleSelectPlan("Basic")}
-                  className="w-full py-3 bg-gradient-to-r from-[#0284C7] to-[#2563EB] hover:opacity-95 text-white text-xs font-bold rounded-lg shadow-[0_4px_14px_rgba(2,132,199,0.35)] transition-all cursor-pointer"
+                  disabled={subscribeMutation.isPending && selectedPlan === "Basic"}
+                  onClick={() => handleSelectPlan("Basic", matchedPlans.basic)}
+                  className="w-full py-3 bg-gradient-to-r from-[#0284C7] to-[#2563EB] hover:opacity-95 text-white text-xs font-bold rounded-lg shadow-[0_4px_14px_rgba(2,132,199,0.35)] transition-all cursor-pointer disabled:opacity-70"
                 >
                   Start 7 day free trial
                 </button>
@@ -236,13 +338,19 @@ export const PricingHeroPlans = () => {
                   <div className="w-7 h-7 rounded-full bg-[#1865F2] text-white flex items-center justify-center font-black text-xs shadow-2xs">
                     ✕
                   </div>
-                  <span className="text-xl font-black text-[#0B132B]">Advanced</span>
+                  <span className="text-xl font-black text-[#0B132B]">
+                    {matchedPlans.advanced?.name || "Advanced"}
+                  </span>
                 </div>
 
                 {/* Price Block */}
                 <div className="flex items-baseline gap-2 mb-1">
                   <span className="text-3xl sm:text-[36px] font-black text-[#0B132B] tracking-tight">
-                    {billingCycle === "monthly" ? "₹11,999" : "₹9,599"}
+                    {matchedPlans.advanced
+                      ? formatPlanPriceInr(matchedPlans.advanced.price)
+                      : billingCycle === "monthly"
+                      ? "₹11,999"
+                      : "₹9,599"}
                   </span>
                   <div className="text-left">
                     <span className="text-xs line-through text-slate-400 font-medium block leading-none">
@@ -255,21 +363,24 @@ export const PricingHeroPlans = () => {
                 </div>
 
                 <p className="text-xs text-slate-500 font-medium mb-6">
-                  As your business scales
+                  {matchedPlans.advanced?.description || "As your business scales"}
                 </p>
 
                 {/* Features List */}
                 <ul className="space-y-3 pt-2">
-                  {[
-                    "Up to 25 Property Listings",
-                    "Everything in 3 Months",
-                    "Priority Leads",
-                    "Advanced Analytics",
-                    "Premium Profile Visibility",
-                    "Dedicated Account Manager",
-                    "Priority Support",
-                    "24/7 Priority Support",
-                  ].map((feat, i) => (
+                  {(matchedPlans.advanced?.features?.length
+                    ? matchedPlans.advanced.features
+                    : [
+                        "Up to 25 Property Listings",
+                        "Everything in 3 Months",
+                        "Priority Leads",
+                        "Advanced Analytics",
+                        "Premium Profile Visibility",
+                        "Dedicated Account Manager",
+                        "Priority Support",
+                        "24/7 Priority Support",
+                      ]
+                  ).map((feat, i) => (
                     <li key={i} className="flex items-center gap-2.5 text-xs text-slate-700 font-medium">
                       <div className="w-4 h-4 rounded-full bg-[#1865F2] text-white flex items-center justify-center shrink-0 shadow-2xs">
                         <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -284,8 +395,9 @@ export const PricingHeroPlans = () => {
               <div className="pt-8">
                 <button
                   type="button"
-                  onClick={() => handleSelectPlan("Advanced")}
-                  className="w-full py-3 bg-[#1865F2] hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-[0_4px_14px_rgba(24,101,242,0.35)] transition-all cursor-pointer"
+                  disabled={subscribeMutation.isPending && selectedPlan === "Advanced"}
+                  onClick={() => handleSelectPlan("Advanced", matchedPlans.advanced)}
+                  className="w-full py-3 bg-[#1865F2] hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-[0_4px_14px_rgba(24,101,242,0.35)] transition-all cursor-pointer disabled:opacity-70"
                 >
                   Start 7 day free trial
                 </button>
@@ -302,13 +414,19 @@ export const PricingHeroPlans = () => {
                   <div className="w-7 h-7 rounded-full bg-white/20 text-white flex items-center justify-center font-bold backdrop-blur-xs">
                     <Plus className="w-4 h-4 stroke-[3]" />
                   </div>
-                  <span className="text-xl font-black tracking-tight">Plus</span>
+                  <span className="text-xl font-black tracking-tight">
+                    {matchedPlans.plus?.name || "Plus"}
+                  </span>
                 </div>
 
                 {/* Price Block */}
                 <div className="flex items-baseline gap-2 mb-1">
                   <span className="text-3xl sm:text-[36px] font-black tracking-tight">
-                    {billingCycle === "monthly" ? "₹23,999" : "₹19,199"}
+                    {matchedPlans.plus
+                      ? formatPlanPriceInr(matchedPlans.plus.price)
+                      : billingCycle === "monthly"
+                      ? "₹23,999"
+                      : "₹19,199"}
                   </span>
                   <div className="text-left">
                     <span className="text-xs line-through text-white/70 font-medium block leading-none">
@@ -321,21 +439,24 @@ export const PricingHeroPlans = () => {
                 </div>
 
                 <p className="text-xs text-white/80 font-medium mb-6">
-                  For more complex businesses
+                  {matchedPlans.plus?.description || "For more complex businesses"}
                 </p>
 
                 {/* Features List */}
                 <ul className="space-y-3 pt-2">
-                  {[
-                    "Everything in 6 Months",
-                    "Unlimited Property Listings",
-                    "Premium Visibility",
-                    "Builder/Agent Showcase",
-                    "Project Promotion",
-                    "Advanced Lead Management",
-                    "Priority Lead Access",
-                    "24/7 Priority Support",
-                  ].map((feat, i) => (
+                  {(matchedPlans.plus?.features?.length
+                    ? matchedPlans.plus.features
+                    : [
+                        "Everything in 6 Months",
+                        "Unlimited Property Listings",
+                        "Premium Visibility",
+                        "Builder/Agent Showcase",
+                        "Project Promotion",
+                        "Advanced Lead Management",
+                        "Priority Lead Access",
+                        "24/7 Priority Support",
+                      ]
+                  ).map((feat, i) => (
                     <li key={i} className="flex items-center gap-2.5 text-white font-medium">
                       <div className="w-4 h-4 rounded-full bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-2xs">
                         <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -350,8 +471,9 @@ export const PricingHeroPlans = () => {
               <div className="pt-8">
                 <button
                   type="button"
-                  onClick={() => handleSelectPlan("Plus")}
-                  className="w-full py-3 bg-white hover:bg-slate-50 text-[#0284C7] text-xs font-black rounded-lg shadow-[0_6px_20px_rgba(0,0,0,0.18)] transition-all cursor-pointer"
+                  disabled={subscribeMutation.isPending && selectedPlan === "Plus"}
+                  onClick={() => handleSelectPlan("Plus", matchedPlans.plus)}
+                  className="w-full py-3 bg-white hover:bg-slate-50 text-[#0284C7] text-xs font-black rounded-lg shadow-[0_6px_20px_rgba(0,0,0,0.18)] transition-all cursor-pointer disabled:opacity-70"
                 >
                   Start 7 day free trial
                 </button>
@@ -360,6 +482,56 @@ export const PricingHeroPlans = () => {
           </div>
 
         </div>
+
+        {liveAddOns.length > 0 && (
+          <div className="mt-10 rounded-2xl border border-slate-200 bg-[#F8FAFF] p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-[#0B132B]">
+                  Boosters &amp; Add-Ons
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Optional listing visibility and lead booster packages
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {liveAddOns.slice(0, 6).map((addon) => {
+                const firstOpt = addon.options?.[0];
+                return (
+                  <div
+                    key={addon.id}
+                    className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between"
+                  >
+                    <div>
+                      <span className="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-[#1865F2] uppercase">
+                        {addon.category}
+                      </span>
+                      <h4 className="mt-2 text-sm font-bold text-[#0B132B]">{addon.name}</h4>
+                      {addon.description && (
+                        <p className="mt-1 text-xs text-slate-500 line-clamp-2">
+                          {addon.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+                      <span className="text-sm font-extrabold text-[#1865F2]">
+                        {firstOpt ? formatPlanPriceInr(firstOpt.price) : "Custom"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectPlan(addon.name)}
+                        className="text-xs font-bold text-[#0B132B] hover:text-[#1865F2] cursor-pointer"
+                      >
+                        Select →
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
       </div>
     </section>

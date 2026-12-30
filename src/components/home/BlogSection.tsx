@@ -1,10 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Swiper as SwiperType } from "swiper";
 import { Swiper, SwiperSlide } from "swiper/react";
+import { useQuery } from "@tanstack/react-query";
 import { BlogCard, type BlogItem } from "@/components/card/BlogCard";
+import { sellerApi, type PublicBlogPost } from "@/lib/features/seller/sellerApi";
 
 import "swiper/css";
 
@@ -51,6 +53,61 @@ const BLOGS: BlogItem[] = [
 export const BlogSection = () => {
   const swiperRef = useRef<SwiperType | null>(null);
   const [activeTab, setActiveTab] = useState("Investment");
+
+  const { data: livePosts = [] } = useQuery<PublicBlogPost[]>({
+    queryKey: ["public-blogs", "home"],
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await sellerApi.listPublicBlogPosts({ limit: 12 });
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        return [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const displayBlogs = useMemo<BlogItem[]>(() => {
+    if (livePosts.length === 0) return BLOGS;
+
+    const q = activeTab.toLowerCase();
+    const matched = livePosts.filter((post) => {
+      const hay = [
+        post.title,
+        post.excerpt,
+        post.metaKeywords,
+        ...(post.tags ?? []),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q.split(" ")[0]);
+    });
+
+    const source = matched.length > 0 ? matched : livePosts;
+    return source.map((post, idx) => ({
+      id: idx + 1,
+      type: idx % 2 === 0 ? "invest" : "commercial",
+      title: post.title,
+      subtitle: post.excerpt || undefined,
+      date: post.publishedAt || post.createdAt
+        ? new Date(post.publishedAt || post.createdAt || "").toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })
+        : "Latest",
+      description:
+        post.excerpt ||
+        post.metaDescription ||
+        (post.content ? post.content.replace(/<[^>]+>/g, "").slice(0, 120) : post.title),
+      href: `/blog/${encodeURIComponent(post.slug)}`,
+    }));
+  }, [livePosts, activeTab]);
 
   return (
     <section className="relative mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-8 sm:py-10">
@@ -121,7 +178,7 @@ export const BlogSection = () => {
           }}
           className="!pb-2"
         >
-          {BLOGS.map((blog, idx) => (
+          {displayBlogs.map((blog, idx) => (
             <SwiperSlide key={`${blog.id}-${idx}`} className="!h-auto">
               <BlogCard {...blog} />
             </SwiperSlide>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useIsMounted } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -37,25 +38,26 @@ export const PropertyBrochureModal = ({
   onClose,
   property,
 }: PropertyBrochureModalProps) => {
-  const [mounted, setMounted] = useState(false);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const mounted = useIsMounted();
+  const [name, setName] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const savedUser = localStorage.getItem("roofin_user_profile");
+      if (savedUser) return (JSON.parse(savedUser) as { name?: string }).name || "";
+    } catch {}
+    return "";
+  });
+  const [phone, setPhone] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const savedUser = localStorage.getItem("roofin_user_profile");
+      if (savedUser) return (JSON.parse(savedUser) as { phone?: string }).phone || "";
+    } catch {}
+    return "";
+  });
   const [whatsappUpdates, setWhatsappUpdates] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    // Preload name/phone from localStorage if available
-    try {
-      const savedUser = localStorage.getItem("roofin_user_profile");
-      if (savedUser) {
-        const parsed = JSON.parse(savedUser);
-        if (parsed.name) setName(parsed.name);
-        if (parsed.phone) setPhone(parsed.phone);
-      }
-    } catch {}
-  }, []);
 
   // Lock body scroll and ESC key
   useEffect(() => {

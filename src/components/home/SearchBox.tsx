@@ -15,6 +15,7 @@ import { SEARCH_BOX } from "@/data/headerData";
 import { searchBoxSelectStyles } from "@/lib/selectStyles";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setCity } from "@/store/slice/locationSlice";
+import { useSearchSuggestionsQuery } from "@/lib/features/property/propertyHooks";
 
 const {
   budgetOptions,
@@ -110,8 +111,26 @@ export const SearchBox = forwardRef<HTMLDivElement>((_props, ref) => {
   const [selectedType, setSelectedType] = useState<OptionType | null>(null);
   const dispatch = useAppDispatch();
   const selectedCity = useAppSelector((state) => state.location.selectedCity);
+  const { data: suggestionsRes } = useSearchSuggestionsQuery();
 
-  const dynamicCityOptions = LocationList;
+  const dynamicCityOptions = useMemo(() => {
+    const live = suggestionsRes?.data?.cities ?? [];
+    if (live.length === 0) return LocationList;
+    const known = new Set(LocationList.map((o) => o.label.toLowerCase()));
+    const extras: OptionType[] = live
+      .filter((c) => c.city && !known.has(c.city.trim().toLowerCase()))
+      .map((c) => ({
+        value: c.city.trim().toLowerCase().replace(/\s+/g, "-"),
+        label: c.city.trim(),
+      }));
+    return [...LocationList, ...extras];
+  }, [suggestionsRes]);
+
+  const dynamicPopularList = useMemo(() => {
+    const trending = suggestionsRes?.data?.trendingSearches ?? [];
+    return trending.length > 0 ? trending.slice(0, 6) : popularList;
+  }, [suggestionsRes]);
+
   const dynamicTypeOptions = propertyTypeOptions;
 
   const handleSearch = () => {
@@ -280,7 +299,7 @@ export const SearchBox = forwardRef<HTMLDivElement>((_props, ref) => {
             <span className="text-[12px] font-normal text-slate-400 shrink-0">
               Popular:
             </span>
-            {popularList.map((search) => (
+            {dynamicPopularList.map((search) => (
               <button
                 key={search}
                 type="button"

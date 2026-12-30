@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useIsMounted } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -31,12 +32,8 @@ export const PropertyShareModal = ({
   onClose,
   property,
 }: PropertyShareModalProps) => {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsMounted();
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Lock body scroll and ESC key
   useEffect(() => {

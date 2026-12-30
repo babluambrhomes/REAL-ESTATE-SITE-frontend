@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo } from "react";
 import dynamic from "next/dynamic";
 import { School, Cross, ShoppingBag, Plane, Landmark, Train } from "lucide-react";
 import { properties } from "@/data/properties";
+import { usePropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 
 // 🗺️ Dynamic interactive MapLibre map from homepage hero
 const ViewMap = dynamic(() => import("@/components/common/ViewMap"), {
@@ -19,7 +21,11 @@ const ViewMap = dynamic(() => import("@/components/common/ViewMap"), {
 });
 
 export const CompareLocationMap = () => {
-  const compareProperties = properties.slice(0, 2);
+  const { data: apiListRes } = usePropertiesQuery({ limit: 4 });
+  const compareProperties = useMemo(() => {
+    const live = (apiListRes?.data?.data ?? []).map(mapApiPropertyToUi);
+    return live.length > 0 ? live.slice(0, 4) : properties.slice(0, 2);
+  }, [apiListRes]);
 
   const amenities = [
     { label: "Metro Station", icon: Train, bg: "bg-[#1E293B]", text: "text-white" },

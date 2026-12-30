@@ -1,27 +1,28 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useMemo, useState, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
   ChevronLeft,
   ChevronRight,
-  MapPin,
   ArrowRight,
   ArrowUpRight,
   ShieldCheck,
   Heart,
 } from "lucide-react";
-import toast from "react-hot-toast";
 import type { Swiper as SwiperType } from "swiper";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import { useWishlist } from "@/lib/wishlist";
+import { usePropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 
 interface CompoundUnit {
   id: string;
   big: {
     id: string;
+    slug?: string;
     title: string;
     location: string;
     price: string;
@@ -32,6 +33,7 @@ interface CompoundUnit {
   minis: [
     {
       id: string;
+      slug?: string;
       title: string;
       price: string;
       beds: string;
@@ -39,6 +41,7 @@ interface CompoundUnit {
     },
     {
       id: string;
+      slug?: string;
       title: string;
       price: string;
       beds: string;
@@ -173,6 +176,55 @@ const COMPOUND_UNITS: CompoundUnit[] = [
 export const CompoundProperties = () => {
   const swiperRef = useRef<SwiperType | null>(null);
   const { isSaved, toggle } = useWishlist();
+  const { data: apiListRes } = usePropertiesQuery({ limit: 9 });
+
+  const compoundUnits = useMemo<CompoundUnit[]>(() => {
+    const live = (apiListRes?.data?.data ?? []).map(mapApiPropertyToUi);
+    if (live.length < 3) return COMPOUND_UNITS;
+
+    const units: CompoundUnit[] = [];
+    for (let i = 0; i + 2 < live.length && units.length < 3; i += 3) {
+      const big = live[i];
+      const m1 = live[i + 1];
+      const m2 = live[i + 2];
+      units.push({
+        id: `live-unit-${i}`,
+        big: {
+          id: String(big.id),
+          slug: big.slug,
+          title: big.title,
+          location: big.location,
+          price: big.price,
+          beds: big.beds ? `${big.beds} BHK` : "3 BHK",
+          verified: true,
+          image: big.images?.[0] || "/images/properties/compound-nbcc-figma.png",
+        },
+        minis: [
+          {
+            id: String(m1.id),
+            slug: m1.slug,
+            title: m1.title,
+            price: m1.price,
+            beds: m1.beds ? `${m1.beds} BHK` : "3 BHK",
+            image:
+              m1.images?.[0] ||
+              "https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=800&q=80",
+          },
+          {
+            id: String(m2.id),
+            slug: m2.slug,
+            title: m2.title,
+            price: m2.price,
+            beds: m2.beds ? `${m2.beds} BHK` : "3 BHK",
+            image:
+              m2.images?.[0] ||
+              "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=800&q=80",
+          },
+        ],
+      });
+    }
+    return units.length > 0 ? units : COMPOUND_UNITS;
+  }, [apiListRes]);
 
   const handleToggleSave = (
     id: string,
@@ -249,7 +301,7 @@ export const CompoundProperties = () => {
           }}
           className="!pb-6 !pt-1 !px-2 -mx-2"
         >
-          {COMPOUND_UNITS.map((unit) => (
+          {compoundUnits.map((unit) => (
             <SwiperSlide key={unit.id} className="!h-auto">
               {/* One 50% Compound Unit: 1 Big Card (~65% width) + 2 Stacked Small Cards (~35% width) */}
               <div className="flex w-full flex-col sm:flex-row items-center gap-2.5 sm:gap-3">
@@ -300,10 +352,8 @@ export const CompoundProperties = () => {
                   {/* Right Info (~44%) */}
                   <div className="flex h-full flex-1 flex-col justify-between py-0.5 min-w-0 pr-0.5">
                     <div>
-                      <h3 className="text-[14px] sm:text-[15px] font-bold text-[#1865F2] leading-[1.2] tracking-tight">
-                        <span>NBCC Aspire</span>
-                        <br />
-                        <span>Silicon City</span>
+                      <h3 className="text-[14px] sm:text-[15px] font-bold text-[#1865F2] leading-[1.2] tracking-tight line-clamp-2">
+                        {unit.big.title}
                       </h3>
                       <p className="mt-1 flex items-center gap-1 text-[9.5px] sm:text-[10px] text-[#64748B] font-normal whitespace-nowrap">
                         <Image
@@ -329,7 +379,7 @@ export const CompoundProperties = () => {
                       </div>
 
                       <Link
-                        href={`/properties/${encodeURIComponent(unit.big.title)}`}
+                        href={`/properties/${encodeURIComponent(unit.big.slug || unit.big.id || unit.big.title)}`}
                         className="mt-1.5 inline-flex items-center justify-center gap-1.5 rounded-[7px] bg-[#1865F2] hover:bg-blue-700 px-3 py-1.5 text-[9.5px] font-bold text-white shadow-xs transition-all cursor-pointer w-fit uppercase tracking-wider leading-none"
                       >
                         <span>CONTACT</span>
@@ -349,7 +399,7 @@ export const CompoundProperties = () => {
                       {/* Left Info */}
                       <div className="flex h-full flex-1 flex-col justify-between py-0.5 min-w-0">
                         <div>
-                          <h4 className="text-[12px] sm:text-[12.5px] font-bold text-[#1865F2] tracking-tight leading-tight whitespace-nowrap">
+                          <h4 className="text-[12px] sm:text-[12.5px] font-bold text-[#1865F2] tracking-tight leading-tight truncate">
                             {mini.title}
                           </h4>
                           <p className="text-[12.5px] sm:text-[13px] font-bold text-[#0B132B] mt-0.5 leading-none">
@@ -358,7 +408,7 @@ export const CompoundProperties = () => {
                         </div>
 
                         <Link
-                          href={`/properties/${encodeURIComponent(mini.title)}`}
+                          href={`/properties/${encodeURIComponent(mini.slug || mini.id || mini.title)}`}
                           className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1865F2] text-white shadow-xs hover:scale-110 hover:bg-blue-700 transition-all cursor-pointer"
                         >
                           <ArrowUpRight className="h-3.5 w-3.5 stroke-[2.5]" />

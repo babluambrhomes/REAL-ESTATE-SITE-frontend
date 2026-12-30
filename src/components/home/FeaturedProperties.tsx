@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Swiper as SwiperType } from "swiper";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay } from "swiper/modules";
 import { PropertyCard } from "@/components/card/PropertyCard";
-import type { Property } from "@/types";
+import { usePropertiesQuery } from "@/lib/features/property/propertyHooks";
+import { mapApiPropertyToUi } from "@/lib/features/property/propertyAdapter";
 
 import "swiper/css";
 
@@ -27,14 +28,16 @@ export const FeaturedProperties = ({
   viewAllHref = "/properties",
 }: FeaturedPropertiesProps) => {
   const swiperRef = useRef<SwiperType | null>(null);
+  const { data: apiListRes } = usePropertiesQuery({ limit: 12, sort: "popular" });
 
   const safeProperties = useMemo(() => {
-    // Ensure enough slides for Swiper loop with 4.05 slidesPerView
-    if (fastSellingProperties.length < 10) {
-      return [...fastSellingProperties, ...fastSellingProperties];
+    const liveMapped = (apiListRes?.data?.data ?? []).map(mapApiPropertyToUi);
+    const sourceList = liveMapped.length > 0 ? liveMapped : fastSellingProperties;
+    if (sourceList.length > 0 && sourceList.length < 10) {
+      return [...sourceList, ...sourceList];
     }
-    return fastSellingProperties;
-  }, []);
+    return sourceList;
+  }, [apiListRes]);
 
   return (
     <section className="relative mx-auto w-full max-w-[1440px] px-3 sm:px-6 lg:px-8 py-8 sm:py-10">

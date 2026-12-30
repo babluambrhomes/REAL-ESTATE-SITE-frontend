@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Property } from "@/types";
 import toast from "react-hot-toast";
 
@@ -98,42 +98,53 @@ export function clearAllCompared(): void {
   } catch {}
 }
 
-export function useCompare() {
-  const [comparedIds, setComparedIds] = useState<string[]>([]);
-  const [comparedList, setComparedList] = useState<Property[]>([]);
+export function setComparedProperties(properties: Property[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    const sliced = properties.slice(0, MAX_COMPARE_LIMIT);
+    const ids: string[] = [];
+    const dataMap: Record<string, Property> = {};
+    for (const prop of sliced) {
+      const strId = String(prop.id || prop.title);
+      ids.push(strId);
+      dataMap[strId] = { ...prop, id: strId };
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+    localStorage.setItem(DATA_KEY, JSON.stringify(dataMap));
+    window.dispatchEvent(new Event(EVENT_NAME));
+  } catch {}
+}
 
-  const sync = useCallback(() => {
+function subscribeCompareStore(callback: () => void) {
+  window.addEventListener(EVENT_NAME, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(EVENT_NAME, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getCompareSnapshot(): string {
+  try {
+    return `${localStorage.getItem(STORAGE_KEY) ?? "[]"}::${localStorage.getItem(DATA_KEY) ?? "{}"}`;
+  } catch {
+    return "[]::{}";
+  }
+}
+
+export function useCompare() {
+  const snapshot = useSyncExternalStore(subscribeCompareStore, getCompareSnapshot, () => "[]::{}");
+
+  const { comparedIds, comparedList } = useMemo(() => {
+    void snapshot;
     const ids = getComparedPropertyIds();
     const dataMap = getComparedPropertiesData();
     const list: Property[] = [];
-
     ids.forEach((id) => {
-      if (dataMap[id]) {
-        list.push(dataMap[id]);
-      }
+      if (dataMap[id]) list.push(dataMap[id]);
     });
-
-    setComparedIds(ids);
-    setComparedList(list);
-  }, []);
-
-  useEffect(() => {
-    sync();
-
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY || e.key === DATA_KEY) {
-        sync();
-      }
-    };
-
-    window.addEventListener(EVENT_NAME, sync);
-    window.addEventListener("storage", handleStorageChange);
-
-    return () => {
-      window.removeEventListener(EVENT_NAME, sync);
-      window.removeEventListener("storage", handleStorageChange);
-    };
-  }, [sync]);
+    return { comparedIds: ids, comparedList: list };
+  }, [snapshot]);
 
   const isCompared = useCallback(
     (id?: string | number, title?: string) => {

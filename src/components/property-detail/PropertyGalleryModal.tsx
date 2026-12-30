@@ -22,15 +22,29 @@ export const PropertyGalleryModal = ({
   title = "Property Gallery",
   initialIndex = 0,
 }: PropertyGalleryModalProps) => {
+  if (!isOpen || images.length === 0) return null;
+
+  return (
+    <PropertyGalleryModalContent
+      key={`${initialIndex}-${images.length}`}
+      isOpen={isOpen}
+      onClose={onClose}
+      images={images}
+      title={title}
+      initialIndex={initialIndex}
+    />
+  );
+};
+
+const PropertyGalleryModalContent = ({
+  isOpen,
+  onClose,
+  images = [],
+  title = "Property Gallery",
+  initialIndex = 0,
+}: PropertyGalleryModalProps) => {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
-
-  useEffect(() => {
-    if (isOpen) {
-      setCurrentIndex(initialIndex);
-      setFailedImages({});
-    }
-  }, [isOpen, initialIndex]);
 
   const handleNext = useCallback(() => {
     if (images.length === 0) return;

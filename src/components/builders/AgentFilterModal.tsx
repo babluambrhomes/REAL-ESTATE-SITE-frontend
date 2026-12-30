@@ -3,10 +3,17 @@
 import { useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 
+export interface AgentFilterValues {
+  location: string;
+  expertise: string;
+  propertyType: string;
+  experience: string;
+}
+
 interface AgentFilterModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onApply?: (filters: any) => void;
+  onApply?: (filters: AgentFilterValues) => void;
 }
 
 export const AgentFilterModal = ({

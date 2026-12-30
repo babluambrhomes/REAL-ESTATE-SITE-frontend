@@ -2,15 +2,23 @@
 
 import { Check, Building2, Home, Construction, Map, Timer } from "lucide-react";
 
-export const BuilderTrustAndStats = () => {
-  const locations = ["Noida", "Greater Noida", "Gurgaon", "Noida Extension"];
+interface BuilderTrustAndStatsProps {
+  locations?: string[];
+  projectsCount?: number;
+  isReraVerified?: boolean;
+}
 
+export const BuilderTrustAndStats = ({
+  locations = ["Noida", "Greater Noida", "Gurgaon", "Noida Extension"],
+  projectsCount = 25,
+  isReraVerified = true,
+}: BuilderTrustAndStatsProps) => {
   const stats = [
     {
       id: "stat-1",
-      val: "25+",
+      val: `${projectsCount}+`,
       label: "PROJECTS DELIVERED",
-      sub: "Across Noida",
+      sub: locations[0] ? `Across ${locations[0]}` : "Across NCR",
       icon: Home,
       bgColor: "bg-[#EBF5FF] text-[#1865F2]",
     },
@@ -110,7 +118,7 @@ export const BuilderTrustAndStats = () => {
               <span className="w-4 h-4 rounded-full bg-[#1865F2] flex items-center justify-center text-white shrink-0 shadow-2xs">
                 <Check className="w-2.5 h-2.5 stroke-[3.5]" />
               </span>
-              RERA Verified
+              {isReraVerified ? "RERA Verified" : "Verified Partner"}
             </span>
             <span className="flex items-center gap-1.5 text-slate-700">
               <span className="w-4 h-4 rounded-full bg-[#1865F2] flex items-center justify-center text-white shrink-0 shadow-2xs">

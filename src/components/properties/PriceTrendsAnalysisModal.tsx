@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useIsMounted } from "@/lib/utils";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -48,11 +49,7 @@ export const PriceTrendsAnalysisModal = ({
   isOpen,
   onClose,
 }: PriceTrendsAnalysisModalProps) => {
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useIsMounted();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -155,7 +152,7 @@ export const PriceTrendsAnalysisModal = ({
                     tickFormatter={(v) => `₹${v / 1000}K`}
                   />
                   <Tooltip
-                    formatter={(val: any) => [`₹ ${Number(val).toLocaleString("en-IN")}/sq.ft`, "Avg Rate"]}
+                    formatter={(val) => [`₹ ${Number(val ?? 0).toLocaleString("en-IN")}/sq.ft`, "Avg Rate"]}
                   />
                   <Area
                     type="monotone"

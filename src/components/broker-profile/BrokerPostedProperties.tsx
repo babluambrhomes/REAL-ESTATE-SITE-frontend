@@ -15,15 +15,22 @@ import {
   Check,
 } from "lucide-react";
 import { useWishlist } from "@/lib/wishlist";
+import type { Property } from "@/types";
 
 interface BrokerPostedPropertiesProps {
   title?: string;
   limit?: number;
+  liveProperties?: Property[];
+  isLoadedFromApi?: boolean;
+  sellerPhone?: string;
 }
 
 export const BrokerPostedProperties = ({
   title = "Properties Listed",
   limit,
+  liveProperties,
+  isLoadedFromApi = false,
+  sellerPhone = "+91 98765 43210",
 }: BrokerPostedPropertiesProps = {}) => {
   const { isSaved, toggle: toggleWishlist } = useWishlist();
   const [likes, setLikes] = useState<Record<string, number>>({
@@ -35,10 +42,11 @@ export const BrokerPostedProperties = ({
   const [expandedDesc, setExpandedDesc] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const properties = [
+  const fallbackProperties = [
     {
       id: "prop-1",
       numericId: "1",
+      slug: "1",
       title: "The Terraces at Max Estate 361",
       location: "Sector 103 , Noida Ext",
       mrp: "₹1.58 Cr",
@@ -56,6 +64,7 @@ export const BrokerPostedProperties = ({
     {
       id: "prop-2",
       numericId: "2",
+      slug: "2",
       title: "Godrej Tropical Isle Luxury Floors",
       location: "Sector 146, Noida Expressway",
       mrp: "₹2.20 Cr",
@@ -73,6 +82,7 @@ export const BrokerPostedProperties = ({
     {
       id: "prop-3",
       numericId: "3",
+      slug: "3",
       title: "ATS Knightsbridge Signature Suites",
       location: "Sector 124, Noida Expressway",
       mrp: "₹3.50 Cr",
@@ -90,6 +100,7 @@ export const BrokerPostedProperties = ({
     {
       id: "prop-4",
       numericId: "4",
+      slug: "4",
       title: "Mahagun Medalleo Royal Mansions",
       location: "Sector 107, Noida Expressway",
       mrp: "₹2.80 Cr",
@@ -106,6 +117,26 @@ export const BrokerPostedProperties = ({
     },
   ];
 
+  const mappedLiveProperties = (liveProperties ?? []).map((p, idx) => ({
+    id: String(p.id ?? `prop-${idx}`),
+    numericId: String(p.id ?? `prop-${idx}`),
+    slug: String(p.slug || p.id || ""),
+    title: p.title,
+    location: p.location || p.city || "India",
+    mrp: p.originalPrice || "",
+    price: p.price || "Price on Request",
+    discount: p.discount || "",
+    tags: (p.chips && p.chips.length > 0 ? p.chips : [p.beds || "3 BHK", p.type || "Apartment"]).slice(0, 2).map((label, tIdx) => ({
+      label,
+      isPrimary: tIdx === 0,
+    })),
+    description: p.description || `${p.title} located at ${p.location || p.city || "prime location"}.`,
+    image: p.images?.[0] || "/images/properties/max-estate-tower-figma.jpg",
+    isImageLeft: idx % 2 === 0,
+  }));
+
+  const properties = isLoadedFromApi ? mappedLiveProperties : fallbackProperties;
+
   const handleToggleWishlist = (e: React.MouseEvent, prop: (typeof properties)[0]) => {
     e.stopPropagation();
     const currentlySaved = isSaved(prop.numericId);
@@ -118,7 +149,7 @@ export const BrokerPostedProperties = ({
       images: [prop.image],
       verifiedText: "VERIFIED DEAL",
       chips: [prop.tags[0]?.label || "3 BHK"],
-      phone: "+91 98765 43210",
+      phone: sellerPhone,
       city: "Noida",
       type: "Apartment",
       beds: prop.tags[0]?.label || "3 BHK",
@@ -138,7 +169,7 @@ export const BrokerPostedProperties = ({
 
   const handleShare = (e: React.MouseEvent, prop: (typeof properties)[0]) => {
     e.stopPropagation();
-    const shareUrl = `${window.location.origin}/properties/${prop.numericId}`;
+    const shareUrl = `${window.location.origin}/properties/${prop.slug || prop.numericId}`;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(shareUrl);
       setCopiedId(prop.id);
@@ -173,6 +204,11 @@ export const BrokerPostedProperties = ({
       )}
 
       {/* Alternating Property Cards */}
+      {displayProperties.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center text-xs text-slate-500">
+          No live properties posted by this seller yet.
+        </div>
+      ) : (
       <div className="space-y-4 sm:space-y-5">
         {displayProperties.map((prop) => {
           const isLiked = isSaved(prop.numericId);
@@ -260,21 +296,22 @@ export const BrokerPostedProperties = ({
                         {prop.price}
                       </span>
 
-                      {/* 13% OFF Ribbon Flag Tag */}
-                      <div
-                        className="px-3 py-1 text-white font-black text-[11px] tracking-tight flex items-center gap-1.5 shadow-2xs"
-                        style={{
-                          background:
-                            "linear-gradient(90deg, #1865F2 0%, #00BFA5 100%)",
-                          clipPath:
-                            "polygon(0 0, 90% 0, 100% 50%, 90% 100%, 0 100%)",
-                        }}
-                      >
-                        <span className="w-3.5 h-3.5 rounded-full bg-white text-[#1865F2] flex items-center justify-center text-[9px] font-black">
-                          %
-                        </span>
-                        <span className="pr-2">13 % OFF!</span>
-                      </div>
+                      {prop.discount && (
+                        <div
+                          className="px-3 py-1 text-white font-black text-[11px] tracking-tight flex items-center gap-1.5 shadow-2xs"
+                          style={{
+                            background:
+                              "linear-gradient(90deg, #1865F2 0%, #00BFA5 100%)",
+                            clipPath:
+                              "polygon(0 0, 90% 0, 100% 50%, 90% 100%, 0 100%)",
+                          }}
+                        >
+                          <span className="w-3.5 h-3.5 rounded-full bg-white text-[#1865F2] flex items-center justify-center text-[9px] font-black">
+                            %
+                          </span>
+                          <span className="pr-2">{prop.discount}</span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Description Full-Width Rounded Box */}
@@ -340,11 +377,11 @@ export const BrokerPostedProperties = ({
 
                     {/* View Details Pill Button */}
                     <Link
-                      href={`/properties/${prop.numericId}`}
+                      href={`/properties/${prop.slug || prop.numericId}`}
                       className="px-4 py-2 bg-[#1865F2] hover:bg-[#1250C4] text-white font-bold text-xs sm:text-[13px] rounded-full flex items-center gap-2 transition-all shadow-md shrink-0 cursor-pointer"
                     >
                       <span className="w-5 h-5 rounded-full bg-[#00D26A] text-white flex items-center justify-center text-[10.5px] font-black shadow-2xs">
-                        {prop.numericId}
+                        1
                       </span>
                       <span>View Details</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -356,6 +393,7 @@ export const BrokerPostedProperties = ({
           );
         })}
       </div>
+      )}
     </div>
   );
 };

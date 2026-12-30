@@ -20,7 +20,7 @@ export const BlogCard = ({
   subtitle,
   date,
   description,
-  href = "/blogs",
+  href = "/blog",
 }: BlogItem) => {
   return (
     <div className="flex flex-col w-full group">

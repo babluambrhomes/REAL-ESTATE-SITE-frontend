@@ -1,6 +1,44 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { propertyApi } from "@/lib/features/property/propertyApi";
+
+interface CompareSlotProperty {
+  title: string;
+  location: string;
+  status: string;
+  image: string;
+  beds?: string;
+  type?: string;
+  area?: string;
+  floor?: string;
+  builder?: string;
+}
+
+const DEFAULT_PROP1: CompareSlotProperty = {
+  title: "The Terraces at Max Estate 361",
+  location: "Sector 124, Noida",
+  status: "Ready To Move",
+  image: "/images/properties/villa-popular-figma.jpg",
+  beds: "3 BHK",
+  type: "Apartment",
+  area: "1,621 sq.ft",
+  floor: "3rd Floor",
+  builder: "ATS Group",
+};
+
+const DEFAULT_PROP2: CompareSlotProperty = {
+  title: "ATS Knightsbridge",
+  location: "Sector 124, Noida",
+  status: "Ready To Move",
+  image: "/images/properties/tower-popular-figma.jpg",
+  beds: "4 BHK",
+  type: "Apartment",
+  area: "2,450 sq.ft",
+  floor: "2nd Floor",
+  builder: "M3M India",
+};
 import { SearchHeader } from "@/components/layout/SearchHeader";
 import { PostPropertyTopAnnouncement } from "@/components/post-property/PostPropertyTopAnnouncement";
 import { CompareResultsHeader } from "@/components/compare/results/CompareResultsHeader";
@@ -25,64 +63,71 @@ export default function CompareSideBySidePage() {
 
   const { comparedList, toggle } = useCompare();
 
-  // Default properties matching the screenshot design
-  const [prop1, setProp1] = useState<any>({
-    title: "The Terraces at Max Estate 361",
-    location: "Sector 124, Noida",
-    status: "Ready To Move",
-    image: "/images/properties/villa-popular-figma.jpg",
-    beds: "3 BHK",
-    type: "Apartment",
-    area: "1,621 sq.ft",
-    floor: "3rd Floor",
-    builder: "ATS Group",
+  const uuidCompareItems = useMemo(
+    () =>
+      comparedList
+        .filter((p) => typeof p.id === "string" && propertyApi.isUUID(p.id))
+        .slice(0, 3)
+        .map((p) => {
+          const firstVar = p.variants?.[0] as { id?: string } | undefined;
+          return {
+            propertyId: String(p.id),
+            ...(firstVar?.id && propertyApi.isUUID(firstVar.id) ? { variantId: firstVar.id } : {}),
+          };
+        }),
+    [comparedList]
+  );
+
+  const { data: compareMatrix = [] } = useQuery<Array<Record<string, unknown>>>({
+    queryKey: ["compare-properties", uuidCompareItems],
+    enabled: uuidCompareItems.length >= 2,
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await propertyApi.compareProperties(uuidCompareItems);
+        const raw = res?.data;
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.properties)) return raw.properties;
+        return [];
+      } catch {
+        return [];
+      }
+    },
   });
 
-  const [prop2, setProp2] = useState<any>({
-    title: "ATS Knightsbridge",
-    location: "Sector 124, Noida",
-    status: "Ready To Move",
-    image: "/images/properties/tower-popular-figma.jpg",
-    beds: "4 BHK",
-    type: "Apartment",
-    area: "2,450 sq.ft",
-    floor: "2nd Floor",
-    builder: "M3M India",
-  });
+  const [manualProp1, setManualProp1] = useState<CompareSlotProperty | null>(null);
+  const [manualProp2, setManualProp2] = useState<CompareSlotProperty | null>(null);
 
-  useEffect(() => {
-    if (comparedList.length >= 1) {
-      setProp1({
-        title: comparedList[0].title,
-        location: comparedList[0].location,
-        status: "Ready To Move",
-        image: comparedList[0].images?.[0] || "/images/properties/villa-popular-figma.jpg",
-        beds: comparedList[0].beds || "3 BHK",
-        type: comparedList[0].type || "Apartment",
-        area: "1,850 sq.ft",
-        floor: "5th Floor",
-        builder: "Roofin Verified",
-      });
-    }
-    if (comparedList.length >= 2) {
-      setProp2({
-        title: comparedList[1].title,
-        location: comparedList[1].location,
-        status: "Ready To Move",
-        image: comparedList[1].images?.[0] || "/images/properties/tower-popular-figma.jpg",
-        beds: comparedList[1].beds || "4 BHK",
-        type: comparedList[1].type || "Apartment",
-        area: "2,400 sq.ft",
-        floor: "8th Floor",
-        builder: "Roofin Verified",
-      });
-    }
-  }, [comparedList]);
+  const mapComparedToSlot = (item: Property | undefined, apiItem: Record<string, unknown> | undefined, fallback: CompareSlotProperty): CompareSlotProperty => {
+    if (!item && !apiItem) return fallback;
+    const propTitle = (apiItem?.title as string) || item?.title || fallback.title;
+    const propCity = (apiItem?.city as string) || item?.city;
+    const propLoc = item?.location || propCity || fallback.location;
+    return {
+      title: propTitle,
+      location: propLoc,
+      status: item?.verifiedText || "Ready To Move",
+      image: item?.images?.[0] || fallback.image,
+      beds: item?.beds || fallback.beds,
+      type: (apiItem?.propertyType as string) || item?.type || fallback.type,
+      area: item?.area || fallback.area,
+      floor: item?.floor || fallback.floor,
+      builder: item?.dealerName || fallback.builder,
+    };
+  };
+
+  const prop1: CompareSlotProperty =
+    manualProp1 ??
+    mapComparedToSlot(comparedList[0], compareMatrix[0], DEFAULT_PROP1);
+
+  const prop2: CompareSlotProperty =
+    manualProp2 ??
+    mapComparedToSlot(comparedList[1], compareMatrix[1], DEFAULT_PROP2);
 
   const [targetSlot, setTargetSlot] = useState<number>(1);
 
   const handleSelectProperty = (newProp: Property) => {
-    const updated = {
+    const updated: CompareSlotProperty = {
       title: newProp.title,
       location: newProp.location,
       status: "Ready To Move",
@@ -94,9 +139,9 @@ export default function CompareSideBySidePage() {
       builder: "Roofin Verified",
     };
     if (targetSlot === 0) {
-      setProp1(updated);
+      setManualProp1(updated);
     } else {
-      setProp2(updated);
+      setManualProp2(updated);
     }
     toggle(newProp);
     setIsPickerModalOpen(false);
@@ -125,7 +170,7 @@ export default function CompareSideBySidePage() {
         }}
         onRemoveProperty={(idx) => {
           if (idx === 1) {
-            setProp2({
+            setManualProp2({
               title: "Godrej Woods",
               location: "Sector 43, Noida",
               status: "Ready To Move",
@@ -186,13 +231,13 @@ export default function CompareSideBySidePage() {
       {/* 10. Section 6: COMPARE SECTOR 124 & 120 Grid */}
       <CompareSectorPairs
         onComparePair={(pair) => {
-          setProp1({
+          setManualProp1({
             title: pair.prop1.title,
             location: pair.prop1.location,
             status: pair.prop1.status,
             image: pair.prop1.image,
           });
-          setProp2({
+          setManualProp2({
             title: pair.prop2.title,
             location: pair.prop2.location,
             status: pair.prop2.status,

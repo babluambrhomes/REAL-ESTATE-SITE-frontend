@@ -4,6 +4,35 @@ export interface PropertyInfoChip {
   Icon: string;
 }
 
+export interface PropertySellerMeta {
+  id?: string;
+  role?: string;
+  referenceCode?: string;
+  slug?: string;
+  sellerType?: string;
+  headline?: string;
+  logoUrl?: string | null;
+}
+
+export interface PropertyVariantMeta {
+  id?: string | number;
+  variantName?: string;
+  bedrooms?: number;
+  bathrooms?: number;
+  balconies?: number;
+  carpetArea?: number;
+  price?: string | number;
+  mrpPrice?: string | number;
+  pricePerSqft?: string | number;
+  totalArea?: string | number;
+  totalAreaUnit?: string;
+  furnishingStatus?: string;
+  availabilityStatus?: string;
+  facing?: string;
+  isAvailable?: boolean;
+  images?: Array<{ url: string; isFeatured?: boolean }>;
+}
+
 export interface NearbyItem {
   label: string;
 }
@@ -33,8 +62,8 @@ export interface Property {
   layout?: "vertical" | "horizontal" | "mapcard";
   category?: string;
   index?: number;
-  seller?: any;
-  variants?: any[];
+  seller?: PropertySellerMeta;
+  variants?: PropertyVariantMeta[];
   reraNumber?: string;
   amenities?: string[];
   videoUrl?: string;

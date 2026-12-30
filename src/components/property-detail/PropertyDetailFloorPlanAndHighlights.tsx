@@ -158,7 +158,18 @@ export const PropertyDetailFloorPlanAndHighlights = ({
   propertyId = "1",
   onOpenVideoTour,
 }: {
-  variants?: any[];
+  variants?: Array<{
+    id?: string | number;
+    variantName?: string;
+    bedrooms?: number;
+    bathrooms?: number;
+    balconies?: number;
+    carpetArea?: number;
+    totalArea?: string | number;
+    totalAreaUnit?: string;
+    facing?: string;
+    price?: string | number;
+  }>;
   nearbyPlaces?: string[];
   propertyTitle?: string;
   propertyLocation?: string;
@@ -177,20 +188,23 @@ export const PropertyDetailFloorPlanAndHighlights = ({
   // Compute active variant list: either mapped from props or default matrix
   const unitList: UnitVariant[] =
     variants && variants.length > 0
-      ? variants.map((v, i) => ({
-          id: String(v.id || `v-${i}`),
-          variantName: v.variantName || `${v.bedrooms || 3} BHK Luxury Suite`,
-          bedrooms: v.bedrooms || 3,
-          bathrooms: v.bathrooms || 3,
-          balconies: v.balconies || 2,
-          carpetArea: v.carpetArea || Math.round((v.totalArea || 1350) * 0.78),
-          totalArea: v.totalArea || 1350,
-          totalAreaUnit: v.totalAreaUnit || "SQ.FT.",
-          facing: v.facing || "North-East (Vastu Compliant)",
-          estimatedPrice: v.price ? `₹${v.price}` : propertyPrice,
-          estimatedEmi: "₹85,800/mo",
-          rooms: DEFAULT_VARIANTS[Math.min(i, DEFAULT_VARIANTS.length - 1)].rooms,
-        }))
+      ? variants.map((v, i) => {
+          const totalAreaNum = Number(v.totalArea) || 1350;
+          return {
+            id: String(v.id || `v-${i}`),
+            variantName: v.variantName || `${v.bedrooms || 3} BHK Luxury Suite`,
+            bedrooms: v.bedrooms || 3,
+            bathrooms: v.bathrooms || 3,
+            balconies: v.balconies || 2,
+            carpetArea: v.carpetArea || Math.round(totalAreaNum * 0.78),
+            totalArea: totalAreaNum,
+            totalAreaUnit: v.totalAreaUnit || "SQ.FT.",
+            facing: v.facing || "North-East (Vastu Compliant)",
+            estimatedPrice: v.price ? `₹${v.price}` : propertyPrice,
+            estimatedEmi: "₹85,800/mo",
+            rooms: DEFAULT_VARIANTS[Math.min(i, DEFAULT_VARIANTS.length - 1)].rooms,
+          };
+        })
       : DEFAULT_VARIANTS;
 
   const activeUnit = unitList[selectedVariantIndex] || unitList[0];
