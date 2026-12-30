@@ -203,28 +203,46 @@ const PostPropertyWizardModalContent: React.FC<WizardProps> = ({
     if (possession.toLowerCase().includes("under")) availEnum = "UNDER_CONSTRUCTION";
     else if (possession.toLowerCase().includes("launch")) availEnum = "NEW_LAUNCH";
 
+    const txType = intent === "rent" ? "RENT" : "SALE";
+    const isPlot = propTypeEnum === "PLOT";
+    const isCommercial = propTypeEnum === "COMMERCIAL_OFFICE";
+
     const payload = {
       title,
       description: `Premium ${bhk} ${propertyType} situated in ${society || locality}, ${city}. Features ${selectedAmenities.slice(0, 4).join(", ")}.`,
-      transactionType: intent === "rent" ? "RENT" : "SALE",
-      propertyType: propTypeEnum,
-      propertyStatus: availEnum,
+      listingType: propTypeEnum,
       city,
       addressLine: society ? `${society}, ${locality}` : locality,
       amenities: selectedAmenities,
-      variants: [
+      images: [{ url: selectedImage, isFeatured: true }],
+      configurations: [
         {
           variantName: `${bhk} Standard Configuration`,
-          bedrooms: bedroomsNum,
-          bathrooms: bathroomsNum,
-          balconies: balconiesNum,
-          price: finalPriceVal,
-          totalArea: areaNum,
-          totalAreaUnit: "SQ_FT",
-          furnishingStatus: furnEnum,
-          availabilityStatus: "AVAILABLE",
-          isAvailable: true,
-          images: [{ url: selectedImage, isFeatured: true }],
+          transactionTypes: [txType],
+          ...(isPlot
+            ? {
+                plotArea: areaNum || 1,
+                plotAreaUnit: "sqft",
+                availabilityStatus: availEnum,
+              }
+            : isCommercial
+              ? {
+                  builtUpArea: areaNum || 1,
+                  builtUpAreaUnit: "sqft",
+                  furnishingStatus: furnEnum,
+                }
+              : {
+                  bedrooms: bedroomsNum,
+                  bathrooms: bathroomsNum,
+                  balconies: balconiesNum,
+                  totalArea: areaNum || 1,
+                  totalAreaUnit: "sqft",
+                  furnishingStatus: furnEnum,
+                  availabilityStatus: availEnum,
+                }),
+          ...(txType === "RENT"
+            ? { rentDetails: { monthlyRent: finalPriceVal } }
+            : { saleDetails: { price: finalPriceVal } }),
         },
       ],
     };

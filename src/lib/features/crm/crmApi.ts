@@ -197,8 +197,21 @@ export const crmApi = {
       .then((res) => res.data),
 
   // Buyer Common Questions
-  createBuyerQuestion: (data: { sellerId?: string; propertyId?: string; question: string }) =>
-    apiClient.post("/common-questions", data).then((res) => res.data),
+  createBuyerQuestion: (data: {
+    sellerId?: string;
+    organizationId?: string;
+    listingId?: string;
+    propertyId?: string;
+    question: string;
+  }) => {
+    const { propertyId, ...rest } = data;
+    return apiClient
+      .post("/common-questions", {
+        ...rest,
+        ...(data.listingId ?? propertyId ? { listingId: data.listingId ?? propertyId } : {}),
+      })
+      .then((res) => res.data);
+  },
 
   listMyQuestions: (params?: { page?: number; limit?: number }) =>
     apiClient
