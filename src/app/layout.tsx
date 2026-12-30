@@ -3,6 +3,8 @@ import { Poppins } from "next/font/google";
 import { Providers } from "@/lib/providers";
 import { Toaster } from "react-hot-toast";
 import { ConditionalFooter } from "@/components/layout/ConditionalFooter";
+import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
+import { TawkToWidget } from "@/components/support/TawkToWidget";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -22,6 +24,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const gaId =
+    process.env.MEASUREMENT_ID ||
+    process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ||
+    "";
+
   return (
     <html
       lang="en"
@@ -31,6 +38,8 @@ export default function RootLayout({
 
       <body className="min-h-full font-poppins bg-white text-slate-900">
         <Providers>
+          <GoogleAnalytics gaId={gaId} />
+          <TawkToWidget />
           {children}
           <ConditionalFooter />
           <Toaster

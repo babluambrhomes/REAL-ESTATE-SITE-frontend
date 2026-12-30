@@ -117,35 +117,7 @@ export const SimpleHeader = ({
         >
           {!isCompare && (
             <>
-              {/* Explore, Contact Us, Roofin Pro Nav Group with refined spacing */}
-              {/* Previous links group:
-              <div ref={exploreRef} className="relative hidden md:block shrink-0">
-                <button
-                  type="button"
-                  className="flex items-center gap-1 text-[#2563EB] hover:text-blue-700 select-none cursor-pointer text-[14px] sm:text-[15px] font-normal transition-colors whitespace-nowrap"
-                  onClick={() => setExploreOpen((prev) => !prev)}
-                >
-                  <span>Explore</span>
-                  <ChevronDown
-                    className={`h-4 w-4 stroke-[2.2] text-[#2563EB] transition-transform duration-200 ${
-                      exploreOpen ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-              </div>
-              <Link
-                href="/contact"
-                className="hidden sm:inline-block text-[14px] sm:text-[15px] font-normal text-[#2563EB] hover:text-blue-700 transition-colors whitespace-nowrap shrink-0"
-              >
-                Contact Us
-              </Link>
-              <Link
-                href="/login"
-                className="hidden sm:inline-block text-[14px] sm:text-[15px] font-normal text-[#2563EB] hover:text-blue-700 transition-colors whitespace-nowrap shrink-0"
-              >
-                Roofin Pro
-              </Link>
-              */}
+             
 
                 <div className="flex items-center gap-3.5 sm:gap-4.5 lg:gap-5 shrink-0">
                   {/* Explore Dropdown */}
@@ -185,21 +157,8 @@ export const SimpleHeader = ({
                     Contact Us
                   </Link>
 
-                  {/* Roofin Pro - Border removed, matching Explore & Contact Us size */}
-                  {/* Previous Bordered Button:
-                <Link
-                  href="/login"
-                  className="hidden lg:inline-flex h-[38px] px-2.5 items-center justify-center rounded-[6px] border border-[#2563EB] bg-white text-[11.5px] font-medium text-[#2563EB] leading-none tracking-normal hover:bg-blue-50/60 transition-all whitespace-nowrap shrink-0"
-                >
-                  Roofin Pro
-                </Link>
-                */}
-                  <Link
-                    href="/login"
-                    className="hidden sm:inline-block text-[14px] sm:text-[15px] font-normal text-[#2563EB] hover:text-blue-700 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Roofin Pro
-                  </Link>
+                
+                 
                 </div>
 
                 {/* Vertical Separator */}
