@@ -71,10 +71,11 @@ export default function CompareSideBySidePage() {
         .map((p) => {
           const firstVar = p.variants?.[0] as { id?: string } | undefined;
           return {
-            propertyId: String(p.id),
-            ...(firstVar?.id && propertyApi.isUUID(firstVar.id) ? { variantId: firstVar.id } : {}),
+            listingId: String(p.id),
+            variantId: firstVar?.id && propertyApi.isUUID(firstVar.id) ? firstVar.id : undefined,
           };
-        }),
+        })
+        .filter((item): item is { listingId: string; variantId: string } => Boolean(item.variantId)),
     [comparedList]
   );
 
@@ -87,6 +88,8 @@ export default function CompareSideBySidePage() {
         const res = await propertyApi.compareProperties(uuidCompareItems);
         const raw = res?.data;
         if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.data)) return raw.data;
+        if (raw && Array.isArray(raw.listings)) return raw.listings;
         if (raw && Array.isArray(raw.properties)) return raw.properties;
         return [];
       } catch {

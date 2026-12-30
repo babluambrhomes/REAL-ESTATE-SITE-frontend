@@ -25,15 +25,37 @@ export interface PropertySeller {
   logoUrl?: string | null;
 }
 
+export interface ApiConfiguration {
+  id: string;
+  variantName?: string;
+  variantCode?: string;
+  transactionTypes?: Array<"SALE" | "RENT" | "LEASE">;
+  apartmentDetails?: Record<string, unknown> | null;
+  villaDetails?: Record<string, unknown> | null;
+  houseDetails?: Record<string, unknown> | null;
+  flatDetails?: Record<string, unknown> | null;
+  pgDetails?: Record<string, unknown> | null;
+  coLivingDetails?: Record<string, unknown> | null;
+  plotDetails?: Record<string, unknown> | null;
+  commercialDetails?: Record<string, unknown> | null;
+  saleDetails?: { price?: string | number; mrpPrice?: string | number; pricePerSqft?: string | number; listingStatus?: string } | null;
+  rentDetails?: { monthlyRent?: string | number; listingStatus?: string } | null;
+  leaseDetails?: { leaseAmount?: string | number; listingStatus?: string } | null;
+}
+
 export interface ApiProperty {
   id: string;
-  propertyCode: string;
+  propertyCode?: string;
+  listingCode?: string;
   title: string;
   slug: string;
   description: string;
-  transactionType: "SALE" | "RENT";
-  propertyType: string;
-  propertyStatus: string;
+  transactionType?: "SALE" | "RENT" | "LEASE";
+  propertyType?: string;
+  listingType?: string;
+  propertyStatus?: string;
+  listingStatus?: string;
+  verificationStatus?: string;
   city: string;
   state: string;
   pincode: string;
@@ -41,8 +63,9 @@ export interface ApiProperty {
   latitude?: string;
   longitude?: string;
   featuredImage: string;
+  images?: Array<string | { url?: string; isFeatured?: boolean }>;
   isFeatured: boolean;
-  isVerified: boolean;
+  isVerified?: boolean;
   viewsCount: number;
   likesCount: number;
   averageRating: string | number;
@@ -51,6 +74,7 @@ export interface ApiProperty {
   imagesCount?: number;
   seller?: PropertySeller;
   minPrice?: string | number;
+  configurations?: ApiConfiguration[];
   variants?: PropertyVariant[];
   variant?: PropertyVariant;
 }
@@ -108,37 +132,143 @@ export interface PropertyDetailResponse {
   data: ApiProperty;
 }
 
+function normalizeListingItem(item: ApiProperty): ApiProperty {
+  if (!item || typeof item !== "object") return item;
+  const configs = Array.isArray(item.configurations) ? item.configurations : [];
+  const rawImages = Array.isArray(item.images)
+    ? item.images
+        .map((img) => (typeof img === "string" ? { url: img } : { url: img?.url || "", isFeatured: img?.isFeatured }))
+        .filter((img) => Boolean(img.url))
+    : [];
+
+  const variants: PropertyVariant[] =
+    Array.isArray(item.variants) && item.variants.length > 0
+      ? item.variants
+      : configs.map((cfg) => {
+          const d = (
+            cfg.apartmentDetails ??
+            cfg.villaDetails ??
+            cfg.houseDetails ??
+            cfg.flatDetails ??
+            cfg.pgDetails ??
+            cfg.coLivingDetails ??
+            cfg.plotDetails ??
+            cfg.commercialDetails ??
+            {}
+          ) as Record<string, unknown>;
+          const rawPrice =
+            cfg.saleDetails?.price ??
+            cfg.rentDetails?.monthlyRent ??
+            cfg.leaseDetails?.leaseAmount ??
+            0;
+          const rawArea = d.totalArea ?? d.builtUpArea ?? d.plotArea ?? d.carpetArea ?? 0;
+          const rawUnit =
+            (d.totalAreaUnit as string) ||
+            (d.builtUpAreaUnit as string) ||
+            (d.plotAreaUnit as string) ||
+            "sqft";
+          return {
+            id: cfg.id,
+            variantName: cfg.variantName || "Default",
+            bedrooms: Number(d.bedrooms ?? 0),
+            bathrooms: d.bathrooms !== undefined ? Number(d.bathrooms) : undefined,
+            price: rawPrice,
+            mrpPrice: cfg.saleDetails?.mrpPrice,
+            pricePerSqft: cfg.saleDetails?.pricePerSqft,
+            totalArea: rawArea as string | number,
+            totalAreaUnit: rawUnit,
+            furnishingStatus: d.furnishingStatus as string | undefined,
+            availabilityStatus: d.availabilityStatus as string | undefined,
+            images: rawImages,
+          };
+        });
+
+  const primaryCfg = configs[0];
+  const tx =
+    item.transactionType ??
+    primaryCfg?.transactionTypes?.[0] ??
+    (primaryCfg?.rentDetails ? "RENT" : primaryCfg?.leaseDetails ? "LEASE" : "SALE");
+
+  return {
+    ...item,
+    propertyCode: item.propertyCode ?? item.listingCode ?? "",
+    propertyType: item.propertyType ?? item.listingType ?? "APARTMENT",
+    listingType: item.listingType ?? item.propertyType,
+    listingStatus: item.listingStatus ?? item.propertyStatus,
+    propertyStatus: item.propertyStatus ?? item.listingStatus ?? "DRAFT",
+    transactionType: tx,
+    isVerified:
+      typeof item.isVerified === "boolean"
+        ? item.isVerified
+        : (item.verificationStatus || "").toUpperCase() === "VERIFIED",
+    featuredImage:
+      item.featuredImage ||
+      rawImages.find((img) => img.isFeatured)?.url ||
+      rawImages[0]?.url ||
+      "",
+    minPrice: item.minPrice ?? variants[0]?.price,
+    variants,
+    variant: item.variant ?? variants[0],
+  };
+}
+
+function normalizeListingListResponse(res: PropertyListResponse): PropertyListResponse {
+  if (res?.data && Array.isArray(res.data.data)) {
+    res.data.data = res.data.data.map(normalizeListingItem);
+  }
+  return res;
+}
+
 export const propertyApi = {
-  // Get all properties with pagination & basic filters
-  getProperties: (params?: Record<string, unknown>) =>
-    apiClient
-      .get<PropertyListResponse>("/properties", { params })
-      .then((res) => res.data),
+  // Get all listings with pagination & basic filters
+  getProperties: (params?: Record<string, unknown>) => {
+    const query = params && "propertyType" in params && !("listingType" in params)
+      ? { ...params, listingType: params.propertyType }
+      : params;
+    return apiClient
+      .get<PropertyListResponse>("/listings", { params: query })
+      .then((res) => normalizeListingListResponse(res.data));
+  },
 
-  // Search properties with rich filters (city, type, price, etc.)
-  searchProperties: (params?: SearchPropertiesParams) =>
-    apiClient
-      .get<PropertyListResponse>("/search/properties", { params })
-      .then((res) => res.data),
+  // Search listings with rich filters (city, type, price, etc.)
+  searchProperties: (params?: SearchPropertiesParams) => {
+    if (!params) {
+      return apiClient
+        .get<PropertyListResponse>("/search/listings")
+        .then((res) => normalizeListingListResponse(res.data));
+    }
+    const { propertyType, ...rest } = params;
+    return apiClient
+      .get<PropertyListResponse>("/search/listings", {
+        params: {
+          ...rest,
+          ...(propertyType ? { listingType: propertyType } : {}),
+        },
+      })
+      .then((res) => normalizeListingListResponse(res.data));
+  },
 
-  // Get live suggestions for dropdowns (cities, property types, budgets)
+  // Get live suggestions for dropdowns (cities, listing types, budgets)
   getSuggestions: (params?: { q?: string; city?: string }) =>
     apiClient
       .get<SearchSuggestionsResponse>("/search/suggestions", { params })
       .then((res) => res.data)
       .catch(() => null),
 
-  // Get single property details by slug
+  // Get single listing details by slug
   getPropertyBySlug: (slug: string) =>
     apiClient
-      .get<PropertyDetailResponse>(`/properties/${slug}`)
-      .then((res) => res.data),
+      .get<PropertyDetailResponse>(`/listings/${slug}`)
+      .then((res) => {
+        if (res.data?.data) res.data.data = normalizeListingItem(res.data.data);
+        return res.data;
+      }),
 
-  // Get user's saved properties from backend
+  // Get user's saved listings from backend
   getWishlist: (params?: { page?: number; limit?: number }) =>
     apiClient
       .get<PropertyListResponse>("/users/wishlist", { params })
-      .then((res) => res.data),
+      .then((res) => normalizeListingListResponse(res.data)),
 
   // Helper to validate UUID
   isUUID: (str?: string) =>
@@ -150,25 +280,26 @@ export const propertyApi = {
     email: string;
     phone?: string;
     message?: string;
+    listingId?: string;
     propertyId?: string;
     sellerId?: string;
   }) => {
-    const isUUID = (str?: string) =>
-      Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
+    const targetListingId = data.listingId ?? data.propertyId;
     const payload: Record<string, unknown> = {
       name: data.name.trim(),
       email: data.email.trim(),
       phone: data.phone?.trim() || undefined,
       message: data.message?.trim() || undefined,
     };
-    if (isUUID(data.propertyId)) payload.propertyId = data.propertyId;
-    if (isUUID(data.sellerId)) payload.sellerId = data.sellerId;
+    if (propertyApi.isUUID(targetListingId)) payload.listingId = targetListingId;
+    if (propertyApi.isUUID(data.sellerId)) payload.sellerId = data.sellerId;
 
     return apiClient.post("/lead-inquiries/general", payload).then((res) => res.data);
   },
 
   // Book a site tour
   bookSiteVisit: (data: {
+    listingId?: string;
     propertyId?: string;
     sellerId?: string;
     visitDate: string;
@@ -181,8 +312,6 @@ export const propertyApi = {
     email?: string;
     message?: string;
   }) => {
-    const isUUID = (str?: string) =>
-      Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
     const datePart = data.visitDate.slice(0, 10);
     const toIsoTime = (raw?: string, offsetHours = 0): string | undefined => {
       if (!raw) return undefined;
@@ -197,6 +326,7 @@ export const propertyApi = {
     };
     const startIso = toIsoTime(data.startTime) ?? `${datePart}T10:00:00.000Z`;
     const endIso = data.endTime ? toIsoTime(data.endTime) : toIsoTime(data.startTime, 1);
+    const targetListingId = data.listingId ?? data.propertyId;
 
     const payload: Record<string, unknown> = {
       source: data.source || "CONTACT",
@@ -209,8 +339,8 @@ export const propertyApi = {
       email: data.email?.trim(),
       message: data.message?.trim(),
     };
-    if (isUUID(data.propertyId)) payload.propertyId = data.propertyId;
-    if (isUUID(data.sellerId)) payload.sellerId = data.sellerId;
+    if (propertyApi.isUUID(targetListingId)) payload.listingId = targetListingId;
+    if (propertyApi.isUUID(data.sellerId)) payload.sellerId = data.sellerId;
 
     return apiClient.post("/lead-inquiries/site-visit", payload).then((res) => res.data);
   },
@@ -224,101 +354,140 @@ export const propertyApi = {
     message?: string;
     budgetRange?: string;
     preferredProject?: string;
+    termsAccepted?: boolean;
     termAccepted?: boolean;
   }) =>
     apiClient
       .post("/lead-inquiries/organization-inquiry", {
         ...data,
-        termAccepted: data.termAccepted ?? true,
+        termsAccepted: data.termsAccepted ?? data.termAccepted ?? true,
       })
       .then((res) => res.data),
 
-  // Get public FAQs for a property
-  listPropertyFaqs: (propertyId: string) =>
+  // Get public FAQs for a listing
+  listPropertyFaqs: (listingId: string) =>
     apiClient
-      .get("/property-faqs", { params: { propertyId } })
+      .get("/listing-faqs", { params: { listingId } })
       .then((res) => res.data),
 
-  // Compare selected properties (up to 3)
+  // Compare selected listings
   compareProperties: (
-    properties: Array<{ propertyId: string; variantId?: string }>
-  ) =>
-    apiClient
-      .post("/properties/compare", { properties })
-      .then((res) => res.data),
+    items: Array<{ listingId?: string; propertyId?: string; variantId?: string }>
+  ) => {
+    const listings = items
+      .filter((item) => Boolean((item.listingId ?? item.propertyId) && item.variantId))
+      .map((item) => ({
+        listingId: item.listingId ?? item.propertyId!,
+        variantId: item.variantId!,
+      }));
+    return apiClient
+      .post("/listings/compare", { listings })
+      .then((res) => res.data);
+  },
 
-  // Suggest property pairs for compare
+  // Suggest listing pairs for compare
   suggestComparePairs: (params?: {
     city?: string;
+    listingType?: string;
     propertyType?: string;
     transactionType?: "SALE" | "RENT";
     bedrooms?: number;
     minPrice?: number;
     maxPrice?: number;
-  }) =>
-    apiClient
-      .get("/properties/compare/suggest", { params })
-      .then((res) => res.data),
+  }) => {
+    const query = params
+      ? {
+          city: params.city,
+          listingType: params.listingType ?? params.propertyType,
+          transactionType: params.transactionType,
+          bedrooms: params.bedrooms,
+          minPrice: params.minPrice,
+          maxPrice: params.maxPrice,
+        }
+      : undefined;
+    return apiClient
+      .get("/listings/compare/suggest", { params: query })
+      .then((res) => {
+        const list = res.data?.data?.data;
+        if (Array.isArray(list)) {
+          res.data.data.data = list.map(normalizeListingItem);
+        }
+        return res.data;
+      });
+  },
 
-  // Download variant brochure PDF
-  getBrochure: (propertyId: string, variantId: string) =>
+  // Download listing brochure PDF
+  getBrochure: (listingId: string) =>
     apiClient
-      .get<Blob>(`/properties/${propertyId}/variants/${variantId}/brochure`, {
+      .get<Blob>(`/listings/${listingId}/brochure`, {
         responseType: "blob",
       })
       .then((res) => res.data),
 
-  // Get public videos linked to a property / seller / organization
+  // Get public videos linked to a listing / seller / organization
   getEntityVideos: (
-    entityType: "PROPERTY" | "SELLER" | "ORGANIZATION",
+    entityType: "LISTING" | "PROPERTY" | "SELLER" | "ORGANIZATION",
     entityId: string,
     params?: { page?: number; limit?: number }
-  ) =>
-    apiClient
-      .get(`/videos/entity/${entityType}/${encodeURIComponent(entityId)}`, { params })
-      .then((res) => res.data),
+  ) => {
+    const resolvedEntityType = entityType === "PROPERTY" ? "LISTING" : entityType;
+    return apiClient
+      .get(`/videos/entity/${resolvedEntityType}/${encodeURIComponent(entityId)}`, { params })
+      .then((res) => res.data);
+  },
 
-  // Create new property listing (Verified Seller)
+  // Create new listing (Verified Seller)
   createProperty: (data: Record<string, unknown>) =>
     apiClient
-      .post("/properties", data)
+      .post("/listings", data)
       .then((res) => res.data),
 
-  // Upload images for a property
-  uploadPropertyImages: (propertyId: string, formData: FormData) =>
+  // Upload images for a listing
+  uploadPropertyImages: (listingId: string, formData: FormData) =>
     apiClient
-      .post(`/properties/${propertyId}/images`, formData, {
+      .post(`/listings/${listingId}/images`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       })
       .then((res) => res.data),
 
-  // Get current logged-in seller's properties
+  // Get current logged-in seller's listings
   getMyProperties: (params?: Record<string, unknown>) =>
     apiClient
-      .get("/properties/my", { params })
-      .then((res) => res.data),
+      .get<PropertyListResponse>("/listings/my", { params })
+      .then((res) => normalizeListingListResponse(res.data)),
 
-  // Get specific seller property by ID
+  // Get specific seller listing by ID
   getMyProperty: (id: string) =>
     apiClient
-      .get(`/properties/my/${id}`)
-      .then((res) => res.data),
+      .get<PropertyDetailResponse>(`/listings/my/${id}`)
+      .then((res) => {
+        if (res.data?.data) res.data.data = normalizeListingItem(res.data.data);
+        return res.data;
+      }),
 
-  // Update property listing
+  // Update listing
   updateProperty: (id: string, data: Record<string, unknown>) =>
     apiClient
-      .patch(`/properties/${id}`, data)
+      .patch(`/listings/${id}`, data)
       .then((res) => res.data),
 
-  // Update property status (AVAILABLE, UNDER_OFFER, SOLD, RENTED, etc.)
-  updatePropertyStatus: (id: string, status: string) =>
-    apiClient
-      .patch(`/properties/${id}/status`, { propertyStatus: status })
-      .then((res) => res.data),
+  // Update listing status (DRAFT, PUBLISHED, PAUSED)
+  updatePropertyStatus: (id: string, status: string) => {
+    const upper = status.trim().toUpperCase();
+    const listingStatus =
+      upper === "DRAFT" || upper === "PUBLISHED" || upper === "PAUSED"
+        ? upper
+        : upper === "AVAILABLE" || upper === "ACTIVE"
+          ? "PUBLISHED"
+          : "PAUSED";
+    return apiClient
+      .patch(`/listings/${id}/status`, { listingStatus })
+      .then((res) => res.data);
+  },
 
-  // Delete property listing
+  // Delete listing
   deleteProperty: (id: string) =>
     apiClient
-      .delete(`/properties/${id}`)
+      .delete(`/listings/${id}`)
       .then((res) => res.data),
 };

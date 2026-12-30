@@ -273,9 +273,11 @@ export default function UserProfilePage() {
             beds: mapped.beds,
             image: mapped.images[0] || "/images/properties/villa-popular-figma.jpg",
             status:
-              item.isVerified || item.propertyStatus === "AVAILABLE"
+              item.isVerified ||
+              item.listingStatus === "PUBLISHED" ||
+              item.propertyStatus === "AVAILABLE"
                 ? "Active"
-                : item.propertyStatus === "DRAFT"
+                : (item.listingStatus || item.propertyStatus) === "DRAFT"
                   ? "Draft"
                   : "Pending Verification",
             views: item.viewsCount || 0,

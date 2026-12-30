@@ -534,7 +534,7 @@ export default function PropertyDetailsPage() {
     queryFn: async () => {
       if (!propertyUuid) return [];
       try {
-        const res = await propertyApi.getEntityVideos("PROPERTY", propertyUuid, { limit: 5 });
+        const res = await propertyApi.getEntityVideos("LISTING", propertyUuid, { limit: 5 });
         const raw = res?.data;
         if (Array.isArray(raw)) return raw;
         if (raw && Array.isArray(raw.data)) return raw.data;
